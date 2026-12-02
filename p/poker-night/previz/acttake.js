@@ -1,0 +1,146 @@
+// Acting takes (Tim, 2 Dec 2026: "use the macbook camera and record me act doing the same as the storyboard, so we can capture the
+// detailed motion and emotion to feed as reference").
+// The Act button opens a recording room for one shot at a time: your webcam cropped to the film's 9:16 frame, the shot's board clip
+// beside it, and the board ghosted over your picture so you can match the framing and the pose. Record: a countdown, then the shot's
+// 4 s clip plays once while you act it; recording stops by itself. Takes in a row (1, 3 or 5) records several back to back so you
+// never walk to the keyboard between tries. Then each take plays in sync with the board; keep the best one. A kept take is a 9:16
+// video of the same length and timing as the shot's board clip, saved as <project>_S<shot>_act_t<n>: into render/acting/ when the
+// page runs locally with tools/mp4_sink.py, otherwise as a browser download. Keys: R record or retake, Enter keep, arrows change
+// shot, Esc close. The picture is saved as you see it (mirrored by default, so screen direction matches the board).
+const wait = f => new Promise(r => { const t = setInterval(() => { const v = f(); if (v) { clearInterval(t); r(v); } }, 50); });
+if (!new URLSearchParams(location.search).get('phone')) { await wait(() => window.__clipFrame && window.__ready); await window.__ready; room(); }
+
+function room() {
+  const P = window.PROJECT || {}, KEY = P.key || 'previz', SH = window.SHOTS, CLIP = 96, W = 608, H = 1080;
+  const $ = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const DEF = { count: 3, burst: 1, ghost: 0.3, mirror: true, mic: false };
+  const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY + '-act-settings') || '{}')); const saveS = () => localStorage.setItem(KEY + '-act-settings', JSON.stringify(S));
+  const kept = JSON.parse(localStorage.getItem(KEY + '-act-kept') || '{}'); const saveKept = () => localStorage.setItem(KEY + '-act-kept', JSON.stringify(kept));
+  const css = $('style'); css.textContent = `
+    .act { position:fixed; inset:0; z-index:100000; background:#0e0e10; color:#e8e6e3; font:13px/1.45 -apple-system, system-ui, sans-serif; display:none; grid-template-columns:auto auto minmax(260px, 1fr); gap:18px; padding:18px; align-items:start; }
+    .act.show { display:grid; }
+    .act-cam { position:relative; height:calc(100vh - 36px); aspect-ratio:9 / 16; background:#000; border-radius:8px; overflow:hidden; }
+    .act-cam canvas, .act-cam video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    .act-cam .ghost { pointer-events:none; mix-blend-mode:screen; }
+    .act-cam .badge { position:absolute; left:10px; top:10px; padding:2px 8px; border-radius:3px; font-weight:600; background:#0009; }
+    .act-cam .badge.rec { background:#d84b3c; }
+    .act-cam .count { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font:700 140px system-ui; text-shadow:0 2px 16px #000; }
+    .act-cam .err { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:24px; color:#cfcdca; }
+    .act-board { width:calc((100vh - 36px) * 0.5 * 0.5625); }
+    .act-board canvas { width:100%; aspect-ratio:9 / 16; border-radius:6px; background:#000; display:block; }
+    .act-time { position:relative; height:10px; background:#1b1b1d; border-radius:5px; margin-top:8px; overflow:hidden; }
+    .act-time .slot { position:absolute; top:0; bottom:0; background:#d84b3c66; } .act-time .head { position:absolute; top:0; bottom:0; width:2px; background:#fff; }
+    .act-side { display:flex; flex-direction:column; gap:12px; min-width:0; max-height:calc(100vh - 36px); overflow:auto; }
+    .act-side h2 { font-size:16px; margin:0; } .act-dim { color:#8b8a88; font-size:12px; }
+    .act-card { border-left:3px solid #d84b3c; background:#232326; border-radius:4px; padding:8px 10px; }
+    .act-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .act-b { background:#2b2b2f; color:#e8e6e3; border:1px solid #3a3a3f; border-radius:5px; padding:6px 12px; cursor:pointer; font:inherit; }
+    .act-b.on { background:#d84b3c; border-color:#d84b3c; color:#fff; } .act-b:disabled { opacity:.4; cursor:default; }
+    .act-chip { padding:3px 9px; border-radius:12px; background:#2b2b2f; border:1px solid #3a3a3f; cursor:pointer; color:#e8e6e3; font:inherit; }
+    .act-chip.on { background:#e8e6e3; color:#111; } .act-chip.kept::after { content:' ✓'; color:#6fdc8c; }
+    .act-set { display:grid; grid-template-columns:auto 1fr; gap:8px 12px; align-items:center; }
+    .act-set select, .act-set input[type=range] { justify-self:start; }
+  `; document.head.appendChild(css);
+
+  const el = $('div', 'act'); el.innerHTML = `
+    <div class="act-cam"><canvas class="live" width="${W}" height="${H}"></canvas><video class="take" playsinline loop muted style="display:none"></video><canvas class="ghost" width="270" height="480"></canvas>
+      <div class="badge"></div><div class="count"></div><div class="err"></div></div>
+    <div class="act-board"><canvas class="copy" width="270" height="480"></canvas><div class="act-time"><div class="slot"></div><div class="head"></div></div>
+      <div class="act-dim" style="margin-top:6px">The board clip for this shot (4 s). The red part is what the cut uses: land the key moment there.</div></div>
+    <div class="act-side">
+      <div class="act-row"><h2>Act the shot</h2><span style="flex:1"></span><button class="act-b" data-a="close">Close (Esc)</button></div>
+      <div class="act-row shots"></div>
+      <div class="act-card"><b class="ttl"></b><div class="what" style="margin-top:4px"></div><div class="act-dim blocking" style="margin-top:6px"></div></div>
+      <div class="act-row"><button class="act-b on" data-a="rec">Record (R)</button><button class="act-b" data-a="keep" disabled>Keep this take (Enter)</button><button class="act-b" data-a="next" disabled>Keep and next shot</button></div>
+      <div class="act-row takes"></div>
+      <div class="msg act-dim"></div>
+      <div class="act-set">
+        <span>Countdown</span><select data-s="count"><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select>
+        <span>Takes in a row</span><select data-s="burst"><option value="1">1</option><option value="3">3</option><option value="5">5</option></select>
+        <span>Board ghost over you</span><input type="range" data-s="ghost" min="0" max="0.7" step="0.05">
+        <span>Mirror</span><input type="checkbox" data-s="mirror">
+        <span>Record sound</span><input type="checkbox" data-s="mic">
+      </div>
+      <div class="act-dim">A kept take is a 9:16 video with the same length and timing as the board clip, ready to use as the motion and performance reference for this shot.</div>
+    </div>`;
+  document.body.appendChild(el);
+  const q = s => el.querySelector(s), live = q('.live'), lctx = live.getContext('2d'), takeV = q('.take'), ghost = q('.ghost'), gctx = ghost.getContext('2d'), copy = q('.copy'), cctx = copy.getContext('2d');
+  const badge = q('.badge'), countEl = q('.count'), errEl = q('.err'), msg = t => { q('.msg').innerHTML = t; };
+  const board = document.getElementById('c'), cam = document.createElement('video'); cam.playsInline = true; cam.muted = true;
+  for (const i of el.querySelectorAll('[data-s]')) { const k = i.dataset.s; if (i.type === 'checkbox') i.checked = S[k]; else i.value = S[k];
+    i.oninput = i.onchange = () => { S[k] = i.type === 'checkbox' ? i.checked : +i.value; saveS(); if (k === 'mic' && st.open) startCam(); }; }
+
+  const st = { open: false, idx: 0, phase: 'idle', t0: 0, left: 0, takes: {}, cur: -1, stream: null, rec: null, raf: 0 };   // phase: idle | count | rec | review
+  const shot = () => SH[st.idx], list = () => (st.takes[shot().id] = st.takes[shot().id] || []);
+  const fileBase = n => `${KEY}_S${shot().id.padStart(2, '0')}_act_t${n}`;
+  const mime = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+  const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+
+  const ui = () => { const s = shot(), sc = window.SCENES[s.scene] || {}, L = s.f[1] - s.f[0], pre = Math.floor((CLIP - L) / 2), tk = list();
+    q('.shots').innerHTML = SH.map((x, i) => `<button class="act-chip${i === st.idx ? ' on' : ''}${kept[x.id] ? ' kept' : ''}" data-shot="${i}">#${x.id}</button>`).join('');
+    q('.ttl').textContent = `#${s.id} · ${s.size_angle}`; q('.what').textContent = s.purpose; q('.blocking').textContent = [sc.blocking && 'Blocking: ' + sc.blocking, sc.mood && 'Mood: ' + sc.mood].filter(Boolean).join(' · ');
+    q('.slot').style.left = (pre / CLIP * 100) + '%'; q('.slot').style.width = (L / CLIP * 100) + '%';
+    q('.takes').innerHTML = tk.length ? '<span class="act-dim">Takes:</span>' + tk.map((t, i) => `<button class="act-chip${i === st.cur ? ' on' : ''}${t.kept ? ' kept' : ''}" data-take="${i}">${i + 1}</button>`).join('') : '';
+    const busy = st.phase === 'count' || st.phase === 'rec', has = st.phase === 'review' && tk[st.cur];
+    q('[data-a=rec]').textContent = busy ? 'Stop (R)' : tk.length ? 'Retake (R)' : 'Record (R)'; q('[data-a=keep]').disabled = q('[data-a=next]').disabled = !has; };
+  const showLive = on => { live.style.display = on ? '' : 'none'; takeV.style.display = on ? 'none' : ''; ghost.style.display = on ? '' : 'none'; if (on) takeV.pause(); };
+  const review = i => { const t = list()[i]; if (!t) { st.phase = 'idle'; st.cur = -1; showLive(true); return ui(); } st.cur = i; st.phase = 'review'; takeV.src = t.url; takeV.currentTime = 0; takeV.play().catch(() => {}); showLive(false); ui(); };
+  const setShot = i => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); st.idx = (i + SH.length) % SH.length; st.phase = 'idle'; st.cur = -1; st.t0 = performance.now(); showLive(true);
+    const tk = list(); if (tk.length) review(tk.length - 1); else ui(); };
+
+  async function startCam() { stopCam(); errEl.style.display = 'none';
+    try { st.stream = window.__actFake ? fakeStream() : await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: 'user' }, audio: !!S.mic });
+      cam.srcObject = st.stream; await cam.play(); }
+    catch (e) { errEl.style.display = 'flex'; errEl.textContent = e.name === 'NotAllowedError' ? 'Camera access was refused. Allow the camera for this page in the address bar, then open Act again.' : 'No camera found: ' + (e.message || e.name); } }
+  const stopCam = () => { if (st.stream) st.stream.getTracks().forEach(t => t.stop()); st.stream = null; cam.srcObject = null; };
+  function fakeStream() { const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const x = c.getContext('2d');   // test picture, no camera
+    const t = setInterval(() => { if (!st.open) return clearInterval(t); x.fillStyle = '#234'; x.fillRect(0, 0, 1280, 720); x.fillStyle = '#fc6'; x.beginPath(); x.arc(640 + 200 * Math.sin(performance.now() / 500), 360, 80, 0, 7); x.fill(); }, 33); return c.captureStream(30); }
+
+  const startRec = () => { if (!st.stream) return msg('The camera is not on.'); st.left = S.burst; beginCount(); };
+  const beginCount = () => { st.phase = 'count'; st.t0 = performance.now() + S.count * 1000; showLive(true); ui(); };
+  const beginRec = now => { const out = live.captureStream(30); if (S.mic) st.stream.getAudioTracks().forEach(t => out.addTrack(t));
+    const chunks = [], r = new MediaRecorder(out, { mimeType: mime, videoBitsPerSecond: 8e6 }); st.rec = r; r.ondataavailable = e => e.data.size && chunks.push(e.data);
+    r.onstop = () => { if (r.drop) return; const blob = new Blob(chunks, { type: mime.split(';')[0] }), tk = list(); tk.push({ blob, url: URL.createObjectURL(blob), kept: false }); if (tk.length > 8) URL.revokeObjectURL(tk.shift().url);
+      st.left--; if (st.left > 0 && st.open) beginCount(); else { review(list().length - 1); msg('Watch the take against the board. Keep the best one, or retake.'); } };
+    r.start(); st.phase = 'rec'; st.t0 = now; ui(); };
+  const stopRec = drop => { const r = st.rec; st.rec = null; st.left = drop ? 0 : st.left; if (r && r.state !== 'inactive') { r.drop = !!drop; r.stop(); } if (drop) { st.phase = 'idle'; st.t0 = performance.now(); ui(); } };
+
+  async function keep(andNext) { const tk = list(), t = tk[st.cur]; if (!t) return; const name = fileBase(st.cur + 1); let where = '';
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { try { const r = await fetch(`http://127.0.0.1:8768/act/${name}.${ext}`, { method: 'POST', body: t.blob }); if (r.ok) where = await r.text(); } catch (e) {} }
+    if (!where) { const a = document.createElement('a'); a.href = t.url; a.download = `${name}.${ext}`; a.click(); where = `your Downloads folder as ${name}.${ext}`; }
+    tk.forEach(x => { x.kept = false; }); t.kept = true; kept[shot().id] = `${name}.${ext}`; saveKept(); msg(`Kept take ${st.cur + 1} for shot ${shot().id}: saved to <b>${where}</b>.`);
+    if (andNext) { const n = SH.findIndex((x, i) => i > st.idx && !kept[x.id]); setShot(n < 0 ? st.idx + 1 : n); } else ui(); }
+
+  el.addEventListener('click', e => { const t = e.target; if (t.dataset.shot != null) return setShot(+t.dataset.shot); if (t.dataset.take != null) return review(+t.dataset.take);
+    const a = t.dataset.a; if (a === 'close') close(); if (a === 'rec') toggleRec(); if (a === 'keep') keep(false); if (a === 'next') keep(true); });
+  const toggleRec = () => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); else startRec(); };
+  addEventListener('keydown', e => { if (!st.open) return; const t = e.composedPath()[0]; if (t && /INPUT|SELECT|TEXTAREA/.test(t.tagName) && e.key !== 'Escape') return;
+    const k = e.key; let used = true;
+    if (k === 'Escape') close(); else if (k === 'r' || k === 'R') toggleRec(); else if (k === 'Enter') keep(e.shiftKey); else if (k === 'ArrowRight') setShot(st.idx + 1); else if (k === 'ArrowLeft') setShot(st.idx - 1); else used = false;
+    if (used) { e.preventDefault(); e.stopPropagation(); } }, true);
+
+  const tick = now => { if (!st.open) return; let n = 0;
+    if (st.phase === 'count') { if (now >= st.t0) beginRec(now); else { countEl.style.display = 'flex'; countEl.textContent = Math.ceil((st.t0 - now) / 1000); } }
+    if (st.phase !== 'count') countEl.style.display = 'none';
+    if (st.phase === 'rec') { n = Math.floor((now - st.t0) / 1000 * 24); if (n >= CLIP) { n = CLIP - 1; stopRec(false); } }
+    else if (st.phase === 'review') n = Math.min(CLIP - 1, Math.floor(takeV.currentTime * 24));
+    else if (st.phase === 'idle') n = Math.floor((now - st.t0) / 1000 * 24) % CLIP;
+    window.__clipFrame(shot().id, n, false);   // the board frame for this moment, then copies of it (same task, so the picture is still there)
+    cctx.drawImage(board, 0, 0, copy.width, copy.height); gctx.clearRect(0, 0, ghost.width, ghost.height); gctx.drawImage(board, 0, 0, ghost.width, ghost.height); ghost.style.opacity = S.ghost;
+    q('.head').style.left = (n / CLIP * 100) + '%';
+    if (cam.videoWidth) { const vw = cam.videoWidth, vh = cam.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;   // centre crop to 9:16
+      lctx.save(); if (S.mirror) { lctx.translate(W, 0); lctx.scale(-1, 1); } lctx.drawImage(cam, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H); lctx.restore(); }
+    badge.classList.toggle('rec', st.phase === 'rec');
+    badge.textContent = st.phase === 'rec' ? `REC  ${(n / 24).toFixed(1)} / 4.0 s${S.burst > 1 ? `  ·  take ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? `Take ${st.cur + 1}` : st.phase === 'count' ? 'Get ready' : 'Rehearse: the board is looping';
+    st.raf = requestAnimationFrame(tick); };
+
+  const open = async () => { if (!mime) return alert('This browser cannot record video. Use Chrome.'); window.__stopPlay && window.__stopPlay(); window.__actOpen = st.open = true; el.classList.add('show');
+    const id = window.__th ? window.__th.active : window.__shotAt(window.__frameNow ? window.__frameNow() : 0).id; st.idx = Math.max(0, SH.findIndex(s => s.id === id));
+    msg('Rehearse while the board loops, then press R. Step back so your head and hands fit the frame.'); setShot(st.idx); await startCam(); st.raf = requestAnimationFrame(tick); };
+  const close = () => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); window.__actOpen = st.open = false; el.classList.remove('show'); cancelAnimationFrame(st.raf); takeV.pause(); stopCam(); window.__seek && window.__seek(shot().f[0]); };
+  const controls = document.getElementById('controls'); if (!controls) return;
+  const b = $('button'); b.textContent = 'Act'; b.title = 'Record yourself acting this shot with the webcam, in time with the board (motion and performance reference)';
+  b.style.cssText = 'background:#2b2b2f;color:#e8e6e3;border:1px solid #3a3a3f;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit';
+  controls.insertBefore(b, document.getElementById('tc')); b.onclick = open;
+  window.__act = { open, close, st };
+}

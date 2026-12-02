@@ -204,12 +204,12 @@ bar.onclick = e => { const r = bar.getBoundingClientRect(); frame = Math.round((
 // Space always means play/pause (Tim, 1 Dec 2026): caught first, before a focused button or select or the Theatre studio can also take it
 // (a focused Play button used to get the key too, so it toggled twice and looked dead). Typing in a number or text box still works.
 addEventListener('keydown', e => { if (e.code !== 'Space') return; const t = e.composedPath()[0], typing = t && (t.isContentEditable || (t.tagName === 'INPUT' && !/button|checkbox|range/.test(t.type)) || t.tagName === 'TEXTAREA');
-  if (typing) return; e.preventDefault(); e.stopImmediatePropagation(); if (window.__live && window.__live.id) return;   // a camera take is running: Space does nothing
+  if (typing) return; e.preventDefault(); e.stopImmediatePropagation(); if ((window.__live && window.__live.id) || window.__actOpen) return;   // a camera take or the acting room is running: Space does nothing
   if (!e.repeat) play.click(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }, true);
 addEventListener('keyup', e => { if (e.code === 'Space') { const t = e.composedPath()[0]; if (!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true);
 addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.shiftKey ? jump(1) : (frame = Math.min(END - 1, frame + 1), draw()); } if (e.key === 'ArrowLeft') { e.shiftKey ? jump(-1) : (frame = Math.max(0, frame - 1), draw()); } });
 window.__seek = f => { frame = f; draw(); return shotAt(f).id; };
-window.__camAt = camAt; window.__shotAt = shotAt; window.__stopPlay = () => { if (playing) play.click(); };
+window.__frameNow = () => frame; window.__camAt = camAt; window.__shotAt = shotAt; window.__stopPlay = () => { if (playing) play.click(); };
 // L: #20 herd legs on/off (v25; legs are on by default, off brings back the legless lower mass)
 addEventListener('keydown', e => { if (e.key !== 'l' && e.key !== 'L') return; const t = e.composedPath()[0]; if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
   window.__herdLegs = window.__herdLegs === false; draw(); });
@@ -421,6 +421,9 @@ draw();
   window.__thTake = (id, frames) => { undoTake[id] = snapKeys(id); writeKeys(id, frames.map((f, n) => [n / 24, f[0], f[1], f[2]]), true); window.__thSync(shots[id].s.f[0]); };
   window.__thUndoTake = id => { const u = undoTake[id]; if (!u) return false; window.__thBusy = true;
     try { studio.transaction(({ set }) => set(shots[id].obj.props['use this camera'], u.use)); writeTracks(id, u.per); } finally { window.__thBusy = false; } delete undoTake[id]; window.__thSync(shots[id].s.f[0]); return true; };
+  // Reset cam (Tim, 2 Dec 2026: "revert shot 1 back to normal i messed it up"): the shot's camera from shots.js again, picks forgotten
+  window.__thReset = id => { const r = shots[id]; if (!r) return false; delete picks[id]; delete bases[id]; savePicks(); saveBases(); delete undoTake[id];
+    writeKeys(id, r.s.cam.map(k => [4 * k[0], k[1], k[2], k[3]]), false); r.s.hand = r.hand0; window.__thSync(r.s.f[0]); window.__renderInfo(r.s); return true; };
   window.__thStart = id => { const r = shots[id]; window.__thBusy = true; try { r.sheet.sequence.position = 0; const v = r.obj.value, use = v['use this camera'];
       if (use) return { p: [v.position.x, v.position.y, v.position.z], q: [v.target.x, v.target.y, v.target.z], lens: v.lens }; } finally { window.__thBusy = false; } return null; };
   const opt = (list, cur) => list.map(n => `<option${n === cur ? ' selected' : ''}>${n}</option>`).join('');
@@ -428,7 +431,9 @@ draw();
     return `<span class="pick"><label>Size</label><select data-k="size" data-id="${s.id}">${opt(Object.keys(SIZES), p.size || sizeOf(s))}</select></span>` +
       `<span class="pick"><label>Level</label><select data-k="level" data-id="${s.id}">${opt(Object.keys(LEVELS), p.level || levelOf(s))}</select></span>` +
       `<span class="pick"><label>Move</label><select data-k="move" data-id="${s.id}">${opt(moveOpts(s), mv)}</select>` +
-      `<input data-k="amt" data-id="${s.id}" type="number" step="0.5" style="width:50px${own ? ';display:none' : ''}" value="${own ? '' : (p.amt ?? '')}" placeholder="amt"><span style="color:#8b8a88;margin-left:3px">${own || !PRESETS[mv] ? '' : PRESETS[mv].unit}</span></span>`; };
+      `<input data-k="amt" data-id="${s.id}" type="number" step="0.5" style="width:50px${own ? ';display:none' : ''}" value="${own ? '' : (p.amt ?? '')}" placeholder="amt"><span style="color:#8b8a88;margin-left:3px">${own || !PRESETS[mv] ? '' : PRESETS[mv].unit}</span></span>` +
+      `<button class="pick" data-k="reset" data-id="${s.id}" style="cursor:pointer" title="Back to this shot's own camera (from the shot file); forgets takes and picks on this shot">Reset cam</button>`; };
+  document.getElementById('info').addEventListener('click', e => { if (e.target.dataset.k === 'reset') window.__thReset(e.target.dataset.id); });
   document.getElementById('info').addEventListener('change', e => { const el = e.target, id = el.dataset.id, k = el.dataset.k; if (!id || !k || !shots[id]) return;
     if (id !== active) window.__thSync(shots[id].s.f[0]);
     baseOf(id); picks[id] = picks[id] || {};
@@ -467,6 +472,6 @@ draw();
   console.log('Theatre.js camera editor on; shots:', Object.keys(shots).length, 'active:', active);
 })().catch(e => console.error('Theatre.js editor failed to load', e));
 </script>
-<script type="module">import("./camtake.js?" + Date.now());</script>
+<script type="module">import("./camtake.js?" + Date.now()); import("./acttake.js?" + Date.now());</script>
 </body>
 </html>
