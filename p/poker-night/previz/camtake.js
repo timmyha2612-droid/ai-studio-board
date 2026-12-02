@@ -12,7 +12,7 @@ const wait = f => new Promise(r => { const t = setInterval(() => { const v = f()
 const THREE = await wait(() => window.__THREE);
 await window.__ready;
 const qs = new URLSearchParams(location.search), PHONE = qs.get('phone'), EDIT = qs.has('edit');
-const LINK = PHONE && PHONE !== 'solo' ? PHONE : (PHONE && localStorage.getItem(((window.PROJECT || {}).key || 'previz') + '-phone-code')) || '';
+let LINK = PHONE && PHONE !== 'solo' ? PHONE : (PHONE && localStorage.getItem(((window.PROJECT || {}).key || 'previz') + '-phone-code')) || '';
 const P = window.PROJECT || {}, KEY = P.key || 'previz', SH = window.SHOTS, CLIP = 96, MAXK = 60 * 24;
 const $ = (tag, css, html) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (html != null) e.innerHTML = html; return e; };
 const V = a => new THREE.Vector3(a[0], a[1], a[2]);
@@ -294,7 +294,7 @@ function desktopMode() {
     peer = new window.peerjs.Peer('ais-' + KEY + '-' + code);
     peer.on('open', () => { const url = phoneUrl(code); const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make();
       const box = modal.querySelector('#ctQR'); box.innerHTML = qr.createImgTag(6, 8); box.querySelector('img').style.cssText = 'display:block;margin:10px auto;border-radius:6px;width:220px;height:220px';
-      modal.querySelector('#ctUrl').textContent = url;
+      modal.querySelector('#ctUrl').innerHTML = `On the phone: <b>Connect to computer</b>, then scan this, or type the code <b style="font:700 22px ui-monospace,monospace;letter-spacing:3px;color:#fff">${code}</b><br>${url}`;
       mState.textContent = location.protocol === 'https:' || P.phoneUrl ? 'Waiting for the phone...' : 'Waiting for the phone... (the phone opens the online copy; keep shots.js the same in both)'; });
     peer.on('error', e => { console.warn('phone link', e.type, e); if (e.type === 'unavailable-id') { localStorage.removeItem(KEY + '-phonecode'); peer.destroy(); peer = null; mState.textContent = 'Code in use, making a new one...'; setTimeout(link, 300); }
       else mState.textContent = 'Link problem: ' + e.type + ' (check the internet connection, then reload)'; });
@@ -345,6 +345,17 @@ function phoneMode() {
     #phStart .hm-b.go { background:#ff3b30; } #phStart .hm-b.go small { color:#ffe1de; }
     #phStart .hm-link { font-size:13px; color:#a9a7a4; background:#141416; border-radius:12px; padding:12px 14px; line-height:1.45; } #phStart .hm-link b { color:#34c759; }
     #phStart .hm-tip { font-size:12px; color:#8b8a88; text-align:center; }
+    #phStart .hm-link { display:flex; flex-direction:column; gap:12px; } #phStart .hm-lr { display:flex; gap:12px; align-items:center; } #phStart .hm-lr span { flex:1; }
+    #phStart .hm-b2 { height:52px; border-radius:14px; border:1px solid #3a3a3f; background:#232326; color:#fff; font:600 16px system-ui; }
+    #phStart .hm-sm { flex:none; height:40px; padding:0 14px; border-radius:12px; border:0; background:#2a2a2d; color:#fff; font:600 14px system-ui; }
+    #phPairSheet { position:fixed; inset:0; z-index:40; background:#000; display:none; align-items:center; justify-content:center; padding:max(24px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); color:#fff; font:15px system-ui; }
+    #phPairSheet .pp-in { width:min(100%, 420px); display:flex; flex-direction:column; gap:14px; }
+    #phPairSheet .pp-dim { color:#a9a7a4; font-size:14px; line-height:1.45; }
+    #phPairSheet .pp-cam { position:relative; width:100%; aspect-ratio:1; border-radius:18px; overflow:hidden; background:#111; }
+    #phPairSheet video { width:100%; height:100%; object-fit:cover; } #phPairSheet .pp-aim { position:absolute; inset:18%; border:3px solid #fff; border-radius:18px; box-shadow:0 0 0 999px #0006; }
+    #phPairSheet .pp-row { display:flex; gap:8px; } #phPairSheet input { flex:1; min-width:0; height:52px; border-radius:14px; border:1px solid #3a3a3f; background:#1c1c1f; color:#fff; font:600 18px ui-monospace, monospace; padding:0 14px; letter-spacing:2px; }
+    #phPairSheet #ppGo { height:52px; padding:0 18px; border-radius:14px; border:0; background:#34c759; color:#000; font:700 16px system-ui; }
+    #phPairSheet .pp-cancel { height:48px; border-radius:14px; border:0; background:#1c1c1f; color:#fff; font:600 16px system-ui; }
     #phStart { position:fixed; inset:0; z-index:30; background:#000; padding:max(30px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)) !important; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:30px; font:15px system-ui; }
     .ph-sheet { position:fixed; left:0; right:0; bottom:0; z-index:20; padding:12px; padding-bottom:max(12px,env(safe-area-inset-bottom)); pointer-events:none; } .ph-sheet > * { pointer-events:auto; }
     .ph-sheet .ct-review, .ph-sheet .ph-set { width:auto; background:#1b1b1df2; font-size:13px; }
@@ -379,11 +390,36 @@ function phoneMode() {
   document.body.append(zL, zR, top, bot, sheet, start);
   const g = id => document.getElementById(id), msg = t => { g('phMsg').textContent = t; };
   const linkState = () => { const b = g('phLinkBox'); if (!b) return;
-    b.innerHTML = conn && conn.open ? '<b>● Linked to your computer.</b> Takes are saved there.'
-      : LINK ? 'Looking for your computer... Open the board there (with ?edit). Until it is found, kept acting takes are saved on this phone.'
-      : 'Not linked to your computer yet. Acting works now and saves takes on this phone. To send takes and camera moves to the computer, click <b>Phone cam</b> on the computer and scan its QR code once.'; };
+    b.innerHTML = conn && conn.open ? '<div class="hm-lr"><span><b>● Linked to your computer.</b><br>Takes and camera moves are saved there.</span><button class="hm-sm" id="phPair">Change</button></div>'
+      : LINK ? '<div class="hm-lr"><span>Looking for your computer...<br>Open the board there with <b>?edit</b>. Until then, takes are saved on this phone.</span><button class="hm-sm" id="phPair">Change</button></div>'
+      : '<div>Optional: link to your computer so takes and camera moves are saved there. Acting works without it.</div><button class="hm-b2" id="phPair">🔗 Connect to computer</button>';
+    const pb = g('phPair'); if (pb) pb.onclick = pairOpen; };
   const fullscreen = () => { const d = document.documentElement; try { if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); } catch (e) {} };
   const home = () => { start.style.display = 'flex'; linkState(); };
+  // Connect to computer (Tim, 2 Dec 2026: "add a button for connecting to pc before film"): scan the computer's QR here in the page
+  // (rear camera), or type the short code shown under it. Remembered after the first time.
+  const pair = $('div'); pair.id = 'phPairSheet'; pair.innerHTML = `<div class="pp-in"><b style="font-size:20px">Connect to computer</b>
+    <div class="pp-dim">On the computer: open the board, click <b>Phone cam</b>. Point this phone at the QR code, or type the code under it.</div>
+    <div class="pp-cam"><video playsinline muted></video><div class="pp-aim"></div></div>
+    <div class="pp-row"><input id="ppCode" placeholder="code, e.g. gwawp2" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12"><button id="ppGo">Connect</button></div>
+    <div class="pp-dim" id="ppMsg"></div><button id="ppCancel" class="pp-cancel">Cancel</button></div>`;
+  document.body.appendChild(pair);
+  let pairStream = null, pairT = 0;
+  const pairClose = () => { pair.style.display = 'none'; clearInterval(pairT); if (pairStream) pairStream.getTracks().forEach(t => t.stop()); pairStream = null; linkState(); };
+  const useCode = code => { code = String(code || '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''); if (code.length < 4) { g('ppMsg').textContent = 'That code looks too short.'; return; }
+    LINK = code; localStorage.setItem(KEY + '-phone-code', code); history.replaceState(null, '', location.pathname + '?phone=' + code);
+    g('ppMsg').textContent = 'Connecting...'; if (peerNow) { try { peerNow.destroy(); } catch (e) {} peerNow = null; } conn = null; linkUp();
+    const t0 = Date.now(), w = setInterval(() => { if (conn && conn.open) { clearInterval(w); pairClose(); msg('Linked to your computer.'); }
+      else if (Date.now() - t0 > 15000) { clearInterval(w); g('ppMsg').textContent = 'Computer not found. Is the board open there with Phone cam clicked, and is it the same code?'; } }, 300); };
+  async function pairOpen() { pair.style.display = 'flex'; g('ppMsg').textContent = ''; g('ppCode').value = '';
+    try { await load('vendor/camtake/jsQR.js'); pairStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+      const v = pair.querySelector('video'); v.srcObject = pairStream; await v.play(); const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+      pairT = setInterval(() => { if (!v.videoWidth || !window.jsQR) return; const sc = 480 / Math.max(v.videoWidth, v.videoHeight); c.width = v.videoWidth * sc; c.height = v.videoHeight * sc;
+        x.drawImage(v, 0, 0, c.width, c.height); const r = window.jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+        if (r && r.data) { const m = r.data.match(/[?&]phone=([a-z0-9]+)/i); if (m) { clearInterval(pairT); if (navigator.vibrate) navigator.vibrate(30); useCode(m[1]); } else g('ppMsg').textContent = 'That QR is not a board link.'; } }, 250); }
+    catch (e) { pair.querySelector('.pp-cam').style.display = 'none'; g('ppMsg').textContent = 'No camera for scanning here: type the code instead.'; } }
+  g('ppGo').onclick = () => useCode(g('ppCode').value); g('ppCode').onkeydown = e => { if (e.key === 'Enter') useCode(g('ppCode').value); }; g('ppCancel').onclick = pairClose;
+  let peerNow = null;
   const ids = SH.map(s => s.id); let idx = 0;
   wireSettings(setBox, SET_ROWS);
   g('phGear').onclick = () => { trBox.style.display = 'none'; setBox.style.display = setBox.style.display === 'block' ? 'none' : 'block'; };
@@ -444,8 +480,8 @@ function phoneMode() {
     bot.style.display = 'none'; setBox.style.display = 'none'; review.add(r.sm, rig.id); msg(''); };
   g('phRec').onclick = () => { if (clock.rec) return stopRec();
     msg(conn && conn.open ? '' : 'Not linked yet: you can record, but sending needs Phone cam open on the computer.'); startRec(); g('phRec').classList.add('on'); };
-  const linkUp = async () => { await load('vendor/camtake/peerjs.min.js'); const peer = new window.peerjs.Peer();
-    let retryT = null; const tryAgain = () => { if (retryT) return; retryT = setTimeout(() => { retryT = null; if (conn) return; try { if (peer.disconnected) peer.reconnect(); } catch (e) {} connectTo(); }, 3000); };
+  const linkUp = async () => { await load('vendor/camtake/peerjs.min.js'); const peer = new window.peerjs.Peer(); peerNow = peer;
+    let retryT = null; const tryAgain = () => { if (retryT || peerNow !== peer) return; retryT = setTimeout(() => { retryT = null; if (conn || peerNow !== peer) return; try { if (peer.disconnected) peer.reconnect(); } catch (e) {} connectTo(); }, 3000); };
     const connectTo = () => { const c = peer.connect('ais-' + KEY + '-' + LINK, { reliable: true }); c.on('error', () => {}); c.on('close', () => { if (conn === c || !conn) tryAgain(); }); wire(c); };
     peer.on('open', () => connectTo());
     const wire = c => {
