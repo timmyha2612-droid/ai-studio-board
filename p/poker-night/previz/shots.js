@@ -1,7 +1,7 @@
 // Poker Night (ai-studio example). Units are metres, Y up; the table centre is the origin.
 // Frames are timeline frames at 24 fps (0 to 468 = 19.5 s). Camera keys: [offset 0..1, position, target, lens mm],
 // vertical 9:16 frame, 36 mm sensor on the tall side. Shot ids are numbers (Theatre sheets are "Shot 01" ...).
-window.PROJECT = { key: "poker-night", title: "Poker Night", sub: "19.5 s at 24 fps, 9:16. Grey-box previz: camera, blocking and story only. The Jester, cards at his chest, shoves all in; the King shows four Kings; the Jester flicks his cards and four jokers land; he rakes it all back." };
+window.PROJECT = { key: "poker-night", title: "Poker Night", phoneUrl: "https://timmyha2612-droid.github.io/ai-studio-board/p/poker-night/previz/index.html", sub: "19.5 s at 24 fps, 9:16. Grey-box previz: camera, blocking and story only. The Jester, cards at his chest, shoves all in; the King shows four Kings; the Jester flicks his cards and four jokers land; he rakes it all back." };
 window.SCENES = {
   room: { place: "INT. BACK ROOM, early 1900s", time: "Night", mood: "tense, smoky, still",
           blocking: "Jester near the camera at the bottom; King across at the top below the lamp; Queen frame left; Jack frame right; all seated, the pot in the centre",

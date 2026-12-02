@@ -135,6 +135,7 @@ const V = a => new THREE.Vector3(...a);
 
 function shotAt(f) { return SH.find(s => f >= s.f[0] && f < s.f[1]) || SH[SH.length - 1]; }
 function camAt(s, t) {   // one timing curve over the whole shot; 3+ keys run on a smooth spline, never straight segments
+  if (window.__live && window.__live.id === s.id) return window.__live.get();   // camera takes (camtake.js): the fly cam or the phone is driving this shot
   if (window.__th && window.__th.uses(s.id)) return window.__th.camAt(s.id);   // Theatre.js edit mode: this shot's camera comes from your keyframes
   const k = s.cam, u = ease(t), ks = s.k ?? 1, p0 = V(k[0][1]), q0 = V(k[0][2]);
   let p, q, lens;
@@ -203,10 +204,12 @@ bar.onclick = e => { const r = bar.getBoundingClientRect(); frame = Math.round((
 // Space always means play/pause (Tim, 1 Dec 2026): caught first, before a focused button or select or the Theatre studio can also take it
 // (a focused Play button used to get the key too, so it toggled twice and looked dead). Typing in a number or text box still works.
 addEventListener('keydown', e => { if (e.code !== 'Space') return; const t = e.composedPath()[0], typing = t && (t.isContentEditable || (t.tagName === 'INPUT' && !/button|checkbox|range/.test(t.type)) || t.tagName === 'TEXTAREA');
-  if (typing) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) play.click(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }, true);
+  if (typing) return; e.preventDefault(); e.stopImmediatePropagation(); if (window.__live && window.__live.id) return;   // a camera take is running: Space does nothing
+  if (!e.repeat) play.click(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }, true);
 addEventListener('keyup', e => { if (e.code === 'Space') { const t = e.composedPath()[0]; if (!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true);
 addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.shiftKey ? jump(1) : (frame = Math.min(END - 1, frame + 1), draw()); } if (e.key === 'ArrowLeft') { e.shiftKey ? jump(-1) : (frame = Math.max(0, frame - 1), draw()); } });
 window.__seek = f => { frame = f; draw(); return shotAt(f).id; };
+window.__camAt = camAt; window.__shotAt = shotAt; window.__stopPlay = () => { if (playing) play.click(); };
 // L: #20 herd legs on/off (v25; legs are on by default, off brings back the legless lower mass)
 addEventListener('keydown', e => { if (e.key !== 'l' && e.key !== 'L') return; const t = e.composedPath()[0]; if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
   window.__herdLegs = window.__herdLegs === false; draw(); });
@@ -286,7 +289,7 @@ draw();
     const obj = sheet.object('Camera', { 'use this camera': core.types.boolean(false), position: v3(k0[1]), target: v3(k0[2]),
       lens: core.types.number(k0[3], { range: [10, 400], nudgeMultiplier: 1 }), handheld: core.types.number(s.hand ?? 0, { range: [0, 3] }) });
     shots[s.id] = { s, sheet, obj, hand0: s.hand }; }
-  let active = qs.get('edit') || '20'; if (!shots[active]) active = '20';
+  let active = qs.get('edit') || SH[0].id; if (!shots[active]) active = SH[0].id;
   window.__th = { shots, get active() { return active; },
     uses(id) { const r = shots[id]; return !!r && r.obj.value['use this camera']; },
     camAt(id) { const r = shots[id], pos = window.__thPos; if (pos != null && Math.abs(r.sheet.sequence.position - pos) > 1e-4) r.sheet.sequence.position = pos;
@@ -388,11 +391,36 @@ draw();
     if (level !== levelOf(s)) { const h = B.keys[0][1][1] < 0.6 ? 0.25 : 1.8; vals = vals.map(([a, q, L]) => [toLevel(level, h, a, q), q, L]); }
     if (!isOwn && PRESETS[move]) { const [p0, q0, L0] = vals[0]; vals = ts.map(t => PRESETS[move].f(p0, q0, L0, Number.isFinite(p.amt) ? p.amt : PRESETS[move].amt, ease(t / 4))); }
     const use = (size === sizeOf(s) && level === levelOf(s) && isOwn) ? B.use : true;
+    try { writeKeys(id, ts.map((t, i) => [t, vals[i][0].toArray(), vals[i][1].toArray(), vals[i][2]]), use); fromTheatre(id); return; } catch (e) { console.warn('writeKeys failed, falling back', e); }
     window.__thBusy = true;
     try { ts.forEach((t, i) => { const [a, q, L] = vals[i]; r.sheet.sequence.position = t; const pp = O(a), qq = O(q);
         studio.transaction(({ set }) => { for (const c of ['x', 'y', 'z']) { set(r.obj.props.position[c], pp[c]); set(r.obj.props.target[c], qq[c]); } set(r.obj.props.lens, +(+L).toFixed(2)); set(r.obj.props['use this camera'], use); }); });
       r.sheet.sequence.position = 0; } finally { window.__thBusy = false; } fromTheatre(id); };
   const V3 = a => new THREE.Vector3(a[0], a[1], a[2]);
+  // writeKeys (2 Dec 2026): replaces every keyframe on a shot's camera tracks in one step (one Cmd+Z undoes it), so a recorded take or a
+  // picker never leaves old keys behind between the new ones. keys: [[seconds, [px,py,pz], [tx,ty,tz], lens], ...]
+  const TRACK = { '["position","x"]': k => k[1][0], '["position","y"]': k => k[1][1], '["position","z"]': k => k[1][2],
+    '["target","x"]': k => k[2][0], '["target","y"]': k => k[2][1], '["target","z"]': k => k[2][2], '["lens"]': k => k[3] };
+  const camTracks = id => { const S = window.__TheatreJS_CoreBundle._studio, a = shots[id].obj.address;
+    return { S, a, tbo: core.val(S.atomP.historic.coreByProject[a.projectId].sheetsById[a.sheetId].sequence.tracksByObject[a.objectKey]) }; };
+  const writeTracks = (id, perTrack) => { const { S, a, tbo } = camTracks(id);   // perTrack: { trackId: [keyframes] }
+    S.transaction(({ stateEditors }) => { const E = stateEditors.coreByProject.historic.sheetsById.sequence;
+      for (const [tid, kfs] of Object.entries(perTrack)) { const old = (tbo.trackData[tid]?.keyframes || []).map(k => k.id);
+        if (old.length) E.deleteKeyframes({ ...a, trackId: tid, keyframeIds: old });
+        if (kfs.length) E.replaceKeyframes({ ...a, trackId: tid, keyframes: kfs, snappingFunction: p => p }); } }); };
+  const writeKeys = (id, keys, use) => { const r = shots[id], { tbo } = camTracks(id), stamp = Date.now().toString(36), per = {};
+    for (const [path, tid] of Object.entries(tbo.trackIdByPropPath)) { const f = TRACK[path]; if (!f) continue;
+      per[tid] = keys.map((k, i) => ({ id: tid + '_' + stamp + '_' + i, position: +(+k[0]).toFixed(4), connectedRight: true, handles: [0.5, 1, 0.5, 0], type: 'bezier', value: +(+f(k)).toFixed(4) })); }
+    if (Object.keys(per).length < 7) throw new Error('camera tracks missing');
+    window.__thBusy = true; try { studio.transaction(({ set }) => set(r.obj.props['use this camera'], use)); writeTracks(id, per); r.sheet.sequence.position = 0; } finally { window.__thBusy = false; } };
+  const snapKeys = id => { const { tbo } = camTracks(id), per = {}; for (const tid of Object.values(tbo.trackIdByPropPath)) per[tid] = JSON.parse(JSON.stringify(tbo.trackData[tid]?.keyframes || [])); return { per, use: !!shots[id].obj.value['use this camera'] }; };
+  // camera takes (camtake.js): frames = [[[px,py,pz], [tx,ty,tz], lens], ...] one per clip frame (0..96 = 0 to 4 s)
+  const undoTake = {};
+  window.__thTake = (id, frames) => { undoTake[id] = snapKeys(id); writeKeys(id, frames.map((f, n) => [n / 24, f[0], f[1], f[2]]), true); window.__thSync(shots[id].s.f[0]); };
+  window.__thUndoTake = id => { const u = undoTake[id]; if (!u) return false; window.__thBusy = true;
+    try { studio.transaction(({ set }) => set(shots[id].obj.props['use this camera'], u.use)); writeTracks(id, u.per); } finally { window.__thBusy = false; } delete undoTake[id]; window.__thSync(shots[id].s.f[0]); return true; };
+  window.__thStart = id => { const r = shots[id]; window.__thBusy = true; try { r.sheet.sequence.position = 0; const v = r.obj.value, use = v['use this camera'];
+      if (use) return { p: [v.position.x, v.position.y, v.position.z], q: [v.target.x, v.target.y, v.target.z], lens: v.lens }; } finally { window.__thBusy = false; } return null; };
   const opt = (list, cur) => list.map(n => `<option${n === cur ? ' selected' : ''}>${n}</option>`).join('');
   window.__thCard = s => { const p = picks[s.id] || {}, mv = p.move || ownMove(s), own = /\(original\)$/.test(mv);
     return `<span class="pick"><label>Size</label><select data-k="size" data-id="${s.id}">${opt(Object.keys(SIZES), p.size || sizeOf(s))}</select></span>` +
@@ -437,5 +465,6 @@ draw();
   console.log('Theatre.js camera editor on; shots:', Object.keys(shots).length, 'active:', active);
 })().catch(e => console.error('Theatre.js editor failed to load', e));
 </script>
+<script type="module" src="camtake.js"></script>
 </body>
 </html>
