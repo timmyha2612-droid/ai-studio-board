@@ -181,7 +181,7 @@ function room() {
   const curTake = () => list()[st.cur];
   const drawCut = () => { const t = curTake(); if (!t) return; t.len = Math.max(Math.min(0.5, t.dur), Math.min(t.dur, t.len)); t.a = Math.max(0, Math.min(t.dur - t.len, t.a));
     const w = q('.act-strip .win'); w.style.left = (t.a / t.dur * 100) + '%'; w.style.width = (t.len / t.dur * 100) + '%';
-    q('.cutinfo').textContent = `Take ${st.cur + 1}: keeping ${t.len.toFixed(1)} s from ${t.a.toFixed(1)} s (of ${t.dur.toFixed(1)} s)`; };
+    q('.cutinfo').textContent = `${t.keptOff != null ? 'Kept take' : 'Take ' + (st.cur + 1)}: keeping ${t.len.toFixed(1)} s from ${t.a.toFixed(1)} s (of ${t.dur.toFixed(1)} s)`; };
   { const strip = q('.act-strip'); let drag = null;
     strip.addEventListener('pointerdown', e => { const t = curTake(); if (!t) return; const r = strip.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * t.dur, c = e.target.classList;
       let what = c.contains('l') ? 'l' : c.contains('r') ? 'r' : 'm'; if (!c.contains('win') && what === 'm') { t.a = x - t.len / 2; drawCut(); }
