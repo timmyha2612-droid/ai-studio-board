@@ -63,7 +63,7 @@ function room() {
     .act-strip .ph { position:absolute; top:0; bottom:0; width:2px; background:#fff; pointer-events:none; }
     .act-row { display:flex; gap:8px; align-items:center; } .act-row .sp { flex:1; }
     .act-dim { color:#8b8a88; font-size:12px; }
-    .act-chip { padding:5px 11px; border-radius:14px; background:#2a2a2d; border:0; font-size:13px; }
+    .act-chip { white-space:nowrap; padding:5px 11px; border-radius:14px; background:#2a2a2d; border:0; font-size:13px; }
     .act-chip.on { background:#f2f0ed; color:#111; } .act-chip.kept::after { content:' ✓'; color:#34c759; } .act-chip.on.kept::after { color:#1a7f37; }
     .act-b { flex:1; height:46px; border-radius:12px; border:0; background:#2a2a2d; font-weight:600; font-size:15px; }
     .act-b.go { background:#ffd60a; color:#111; } .act-b:disabled { opacity:.4; }
@@ -123,9 +123,10 @@ function room() {
         <button class="act-side-b" data-a="ghost" title="Show the board over you"><span class="act-ico">◐</span><span class="gh">Ghost</span></button>
       </div>
       <div class="act-review">
+        <div class="act-dim">Drag the yellow box to choose the cut.</div>
         <div class="act-row"><span class="act-dim cutinfo"></span><span class="sp"></span><span class="takes act-row"></span></div>
         <div class="act-strip"><div class="win"><div class="h l"></div><div class="h r"></div></div><div class="ph"></div></div>
-        <div class="act-row"><button class="act-chip pp" data-a="pp" title="Play / pause (Space, or tap the picture)">❚❚ Pause</button><button class="act-chip" data-a="fit">Fit 4 s</button><button class="act-chip" data-a="all">Whole take</button><span class="sp"></span><span class="act-dim">Drag the yellow box to choose the cut</span></div>
+        <div class="act-row"><button class="act-chip pp" data-a="pp" title="Play / pause (Space, or tap the picture)">❚❚ Pause</button><button class="act-chip tk2" data-a="takes" title="All takes for this shot">Takes</button><button class="act-chip" data-a="fit">Fit 4 s</button><button class="act-chip" data-a="all">Whole take</button></div>
         <div class="act-row"><button class="act-b" data-a="rec">↺ Retake</button><button class="act-b go" data-a="keep">✓ Keep</button><button class="act-b" data-a="next">Keep, next →</button></div>
       </div>
       <div class="act-msg msg"></div>
@@ -182,7 +183,7 @@ function room() {
     q('.slot').style.left = (pre / CLIP * 100) + '%'; q('.slot').style.width = (L / CLIP * 100) + '%';
     if (!PHONE) { q('.shots2').innerHTML = q('.shots').innerHTML; q('.slot2').style.left = (pre / CLIP * 100) + '%'; q('.slot2').style.width = (L / CLIP * 100) + '%'; const on = q('.shots2 .on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
     q('.takes').innerHTML = tk.length > 1 && tk.length <= 6 ? tk.map((t, i) => `<button class="act-chip${i === st.cur ? ' on' : ''}${t.kept ? ' kept' : ''}" data-take="${i}">${takeName(i)}</button>`).join('') : '';
-    q('.tk').textContent = tk.length; q('.gh').textContent = S.ghost > 0 ? 'Ghost on' : 'Ghost off'; q('[data-a=ghost]').classList.toggle('on', S.ghost > 0);
+    q('.tk').textContent = tk.length; q('.tk2').textContent = `All takes (${tk.length})`; q('.gh').textContent = S.ghost > 0 ? 'Ghost on' : 'Ghost off'; q('[data-a=ghost]').classList.toggle('on', S.ghost > 0);
     const busy = st.phase === 'count' || st.phase === 'rec', has = st.phase === 'review' && tk[st.cur];
     q('.act-dock').classList.toggle('reviewing', !!has); if (has) drawCut();
     q('.act-ctrl .act-rec').classList.toggle('on', busy); q('.act-vf').classList.toggle('rec', st.phase === 'rec'); };
@@ -217,7 +218,7 @@ function room() {
   const offsetOf = (t, sh) => { const L = sh.f[1] - sh.f[0], pre = Math.floor((CLIP - L) / 2); if (!t.free) return (pre - Math.round(t.a * 24)) / 24;
     let o = (pre - Math.round(t.a * 24) % CLIP) / 24; if (o < 0) o += CLIP / 24; return o <= t.len ? o : 0; };
   const showLive = on => { live.style.display = on ? '' : 'none'; takeV.style.display = on ? 'none' : ''; ghost.style.display = on ? '' : 'none'; if (on) takeV.pause(); };
-  const review = i => { const t = list()[i]; if (!t) { st.phase = 'idle'; st.cur = -1; showLive(true); return ui(); } st.cur = i; st.phase = 'review'; takeV.src = t.url; takeV.currentTime = 0; takeV.play().catch(() => {}); showLive(false); ui(); };
+  const review = i => { const t = list()[i]; if (!t) { st.phase = 'idle'; st.cur = -1; showLive(true); return ui(); } st.cur = i; st.phase = 'review'; if (/^No takes yet/.test(q('.msg').textContent)) msg(''); takeV.src = t.url; takeV.currentTime = 0; takeV.play().catch(() => {}); showLive(false); ui(); };
   const setShot = i => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); st.idx = (i + SH.length) % SH.length; st.phase = 'idle'; st.cur = -1; st.t0 = performance.now(); showLive(true);
     const tk = list(); if (tk.length) review(tk.length - 1); else ui(); loadKept(shot().id); };
   // a shot's kept take comes back as a take after a reload (Tim, 2 Dec 2026: "the shot said kept but i cant preview it again"):
