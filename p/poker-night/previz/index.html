@@ -51,7 +51,7 @@
 <div id="stage">
   <canvas id="c" width="540" height="960"></canvas>
   <div id="bar"><div id="head"></div></div>
-  <div id="controls"><button id="play">Play</button><button id="prev">&lt;</button><button id="next">&gt;</button><button id="rec" title="Render this shot's 4 s board clip to an MP4 (720x1280, 24 fps) into render/mp4">Render MP4</button><select id="recmode" title="clay: the grey camera-only board; look: the coloured board"><option value="clay">clay</option><option value="look">look</option></select><span id="tc"></span></div>
+  <div id="controls"><button id="play">Play</button><button id="prev">&lt;</button><button id="next">&gt;</button><button id="rec" title="Render this shot's 4 s board clip to an MP4 (720x1280, 24 fps) into render/mp4">Render MP4</button><select id="recmode" title="What the preview shows. look: the coloured board. clay: the grey camera-only board (also what Render MP4 saves). my takes: the board with your kept acting takes cut in on their shots"><option value="look">look</option><option value="clay">clay</option><option value="takes">my takes</option></select><span id="tc"></span></div>
 </div>
 <div id="side">
   <h1 id="ptitle">Previz</h1>
@@ -123,6 +123,8 @@ window.__ready = import('./scene.js?' + Date.now()).then(m => m.build({ THREE, G
   .then(fn => { window.__S2 = fn; draw(); return true; }).catch(e => { console.error('scene.js', e); return false; });
 // ---------- layout of the cut ----------
 const SH = window.SHOTS, END = SH[SH.length - 1].f[1]; let frame = 0, playing = false;
+const viewSel = document.getElementById('recmode'); viewSel.value = localStorage.getItem(KEY + '-view') || 'look'; if (!viewSel.value) viewSel.value = 'look';
+window.__viewClay = () => viewSel.value === 'clay';
 const bar = document.getElementById('bar'); const colors = Object.fromEntries(Object.entries(window.SCENES).map(([k, v]) => [k, v.color || '#3a3a44']));
 SH.forEach((s, i) => { const d = document.createElement('div'); d.className = 'blk'; d.style.left = (s.f[0] / END * 100) + '%'; d.style.width = ((s.f[1] - s.f[0]) / END * 100) + '%'; d.style.background = colors[s.scene]; d.textContent = s.id; bar.appendChild(d); });
 const list = document.getElementById('list'); SH.forEach(s => { const d = document.createElement('div'); d.textContent = `#${s.id}  ${s.size_angle}  ·  ${s.purpose}`; d.onclick = () => { frame = s.f[0]; draw(); }; list.appendChild(d); s.el = d; });
@@ -163,13 +165,16 @@ function stage1(s, t, f) {   // generic: show this shot's scene; background, fog
 }
 function draw() {
   if (window.__thSync && !window.__thBusy) { window.__thSync(frame); return; }   // Theatre.js edit mode: the board frame moves Theatre's playhead and shot
+  if (window.__viewClay()) {   // view menu on "clay" (Tim, 2 Dec 2026): the whole timeline plays as the grey clay board
+    const s = shotAt(frame), L = s.f[1] - s.f[0]; window.__clipFrame(s.id, frame - s.f[0] + Math.floor((96 - L) / 2), true);
+    document.getElementById('head').style.left = (frame / END * 100) + '%'; document.getElementById('tc').textContent = `frame ${frame} / ${END}  ·  ${(frame / 24).toFixed(2)}s`; renderInfo(s); return; }
   const s = shotAt(frame); const t = (frame - s.f[0]) / Math.max(1, (s.f[1] - s.f[0] - 1));
   ease = u => herm(u, s.ein ?? 1, s.eout ?? 1);
   stage(s, t, frame);
   const c = camAt(s, Math.min(1, t)); cam.position.copy(c.p); cam.fov = vfov(c.lens); cam.updateProjectionMatrix(); cam.up.set(0, 1, 0);
   if (c.p.distanceTo(c.q) > 0 && Math.abs(c.p.x - c.q.x) + Math.abs(c.p.z - c.q.z) < 1e-3) cam.up.set(0, 0, -1);
   cam.lookAt(c.q); const roll = ((s.dutch || 0) + (s.spin || 0) * t) * Math.PI / 180; cam.rotateZ(roll);
-  if (window.__camonly) {   // camera-only reference: wireframe on neutral grey, so a video model can read the camera but has no look to copy
+  if (false) {   // (old wireframe view, replaced by the clay view above) camera-only reference: wireframe on neutral grey, so a video model can read the camera but has no look to copy
     if (!window.__wire) window.__wire = new THREE.MeshBasicMaterial({ color: 0x9a9a9a, wireframe: true });
     scene.overrideMaterial = window.__wire; scene.background = new THREE.Color(0x3a3a3a); scene.fog = null;
     if (G.dunes.userData.curtain) G.dunes.userData.curtain.visible = false;
@@ -217,6 +222,7 @@ addEventListener('keydown', e => { if (e.key !== 'l' && e.key !== 'L') return; c
 // WebCodecs at the board-ref size (720x1280) and posts it to the local receiver (tools/mp4_sink.py on :8768), which saves it into
 // render/mp4 without overwriting. In ?edit the shot is the one being edited, so your Theatre keys are in the clip.
 { const rec = document.getElementById('rec'), mode = document.getElementById('recmode');
+  mode.addEventListener('change', () => { localStorage.setItem(KEY + '-view', mode.value); draw(); });
   window.__renderMp4 = async (id, clay = true, tag = '') => { const { Recorder, Encoders } = await import('./vendor/bundles/canvas-record.mjs');
     const was = playing; if (playing) play.click(); const W = canvas.width, Hh = canvas.height; R.setSize(720, 1280, false); window.__thBusy = true;   // Theatre must not redraw the board between our frames
     const name = `board_${String(id).padStart(2, '0')}_${clay ? 'clay' : 'look'}${tag ? '_' + tag : ''}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}`;
@@ -296,7 +302,7 @@ draw();
       const v = r.obj.value; r.s.hand = v.handheld; return { p: new THREE.Vector3(v.position.x, v.position.y, v.position.z), q: new THREE.Vector3(v.target.x, v.target.y, v.target.z), lens: v.lens }; } };
   const pre = r => Math.floor((96 - (r.s.f[1] - r.s.f[0])) / 2);   // clip frame n <-> film frame: g = f0 - pre + n
   const ui = () => { document.getElementById('head').style.left = (frame / END * 100) + '%'; document.getElementById('tc').textContent = `frame ${frame} / ${END}  ·  ${(frame / 24).toFixed(2)}s  ·  editing shot ${active}`; };
-  const render = n => { const r = shots[active]; if (!r.obj.value['use this camera']) r.s.hand = r.hand0; window.__clipFrame(active, Math.max(0, Math.min(95, n)), false); };
+  const render = n => { const r = shots[active]; if (!r.obj.value['use this camera']) r.s.hand = r.hand0; window.__clipFrame(active, Math.max(0, Math.min(95, n)), window.__viewClay()); };
   const select = id => { if (id === active) return; active = id; try { studio.setSelection([shots[id].obj]); } catch (e) {} };
   // board -> Theatre: stepping, scrubbing or playing the film moves Theatre to that shot and that moment of its clip
   window.__thSync = f => { window.__thBusy = true; try { const s = shotAt(f); select(s.id); const r = shots[active], n = f - s.f[0] + pre(r);

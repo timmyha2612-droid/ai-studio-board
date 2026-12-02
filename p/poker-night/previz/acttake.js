@@ -6,7 +6,7 @@
 // never walk to the keyboard between tries. Then each take plays in sync with the board; keep the best one. A kept take is a 9:16
 // video of the same length and timing as the shot's board clip, saved as <project>_S<shot>_act_t<n>: into render/acting/ when the
 // page runs locally with tools/mp4_sink.py, otherwise as a browser download. Keys: R record or retake, Enter keep, arrows change
-// shot, Esc close. The picture is saved as you see it (mirrored by default, so screen direction matches the board).
+// shot, Esc close. Kept takes also stay in this browser: the view menu's "my takes" plays the board with them cut in. The picture is saved as you see it (mirrored by default, so screen direction matches the board).
 const wait = f => new Promise(r => { const t = setInterval(() => { const v = f(); if (v) { clearInterval(t); r(v); } }, 50); });
 if (!new URLSearchParams(location.search).get('phone')) { await wait(() => window.__clipFrame && window.__ready); await window.__ready; room(); }
 
@@ -115,7 +115,7 @@ function room() {
   async function keep(andNext) { const tk = list(), t = tk[st.cur]; if (!t) return; const name = fileBase(st.cur + 1); let where = '';
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { try { const r = await fetch(`http://127.0.0.1:8768/act/${name}.${ext}`, { method: 'POST', body: t.blob }); if (r.ok) where = await r.text(); } catch (e) {} }
     if (!where) { const a = document.createElement('a'); a.href = t.url; a.download = `${name}.${ext}`; a.click(); where = `your Downloads folder as ${name}.${ext}`; }
-    tk.forEach(x => { x.kept = false; }); t.kept = true; kept[shot().id] = `${name}.${ext}`; saveKept(); msg(`Kept take ${st.cur + 1} for shot ${shot().id}: saved to <b>${where}</b>.`);
+    tk.forEach(x => { x.kept = false; }); t.kept = true; keptNow = true; store(shot().id, t.blob); kept[shot().id] = `${name}.${ext}`; saveKept(); msg(`Kept take ${st.cur + 1} for shot ${shot().id}: saved to <b>${where}</b>.`);
     if (andNext) { const n = SH.findIndex((x, i) => i > st.idx && !kept[x.id]); setShot(n < 0 ? st.idx + 1 : n); } else ui(); }
 
   el.addEventListener('click', e => { const t = e.target; if (t.dataset.shot != null) return setShot(+t.dataset.shot); if (t.dataset.take != null) return review(+t.dataset.take);
@@ -145,10 +145,31 @@ function room() {
   const open = async () => { if (!mime) return alert('This browser cannot record video. Use Chrome.'); window.__stopPlay && window.__stopPlay(); window.__actOpen = st.open = true; el.classList.add('show');
     const id = window.__th ? window.__th.active : window.__shotAt(window.__frameNow ? window.__frameNow() : 0).id; st.idx = Math.max(0, SH.findIndex(s => s.id === id));
     msg('Rehearse while the board loops, then press R. Step back so your head and hands fit the frame.'); setShot(st.idx); await startCam(); st.raf = requestAnimationFrame(tick); };
-  const close = () => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); window.__actOpen = st.open = false; el.classList.remove('show'); cancelAnimationFrame(st.raf); takeV.pause(); stopCam(); window.__seek && window.__seek(shot().f[0]); };
+  const close = () => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); window.__actOpen = st.open = false; el.classList.remove('show'); cancelAnimationFrame(st.raf); takeV.pause(); stopCam();
+    if (keptNow && viewSel && [...viewSel.options].some(o => o.value === 'takes')) { keptNow = false; viewSel.value = 'takes'; viewSel.dispatchEvent(new Event('change')); }   // back on the board: your takes are cut in
+    window.__seek && window.__seek(shot().f[0]); };
+  // ---------- "my takes" view (Tim, 2 Dec 2026): kept takes are stored in this browser and cut into the board's timeline on their shots ----------
+  const viewSel = document.getElementById('recmode'), vids = {}; let frameWrap = null, tag = null, keptNow = false;
+  const idb = () => new Promise((res, rej) => { const r = indexedDB.open('previz-act', 1); r.onupgradeneeded = () => r.result.createObjectStore('takes'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const addVid = (id, blob) => { let v = vids[id]; if (!v) { v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+      v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;border-radius:6px'; frameWrap.insertBefore(v, frameWrap.children[1] || null); vids[id] = v; }
+    if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob); };
+  const store = async (id, blob) => { addVid(id, blob); try { const d = await idb(); d.transaction('takes', 'readwrite').objectStore('takes').put(blob, KEY + ':' + id); } catch (e) { console.warn('take not stored', e); } };
+  const forget = async id => { if (vids[id]) { vids[id].remove(); delete vids[id]; } delete kept[id]; saveKept(); try { const d = await idb(); d.transaction('takes', 'readwrite').objectStore('takes').delete(KEY + ':' + id); } catch (e) {} };
+  wait(() => document.querySelector('.ct-frame')).then(async w => { frameWrap = w; tag = $('div'); tag.textContent = 'your take'; tag.style.cssText = 'position:absolute;right:10px;top:10px;padding:2px 8px;border-radius:3px;font:600 12px system-ui;color:#fff;background:#0009;line-height:1.5;display:none;pointer-events:none'; w.appendChild(tag);
+    try { const d = await idb(), c = d.transaction('takes').objectStore('takes').openCursor(); c.onsuccess = () => { const cur = c.result; if (!cur) return; if (String(cur.key).startsWith(KEY + ':')) addVid(String(cur.key).slice(KEY.length + 1), cur.value); cur.continue(); }; } catch (e) {}
+    let lastF = -1, moved = 0;
+    const viewTick = now => { const on = viewSel && viewSel.value === 'takes' && !st.open && !(window.__live && window.__live.id), f = window.__frameNow(), s = on ? window.__shotAt(f) : null, v = s && vids[s.id];
+      for (const id in vids) if (vids[id] !== v && vids[id].style.display !== 'none') { vids[id].style.display = 'none'; vids[id].pause(); }
+      tag.style.display = v ? '' : 'none';
+      if (v) { v.style.display = ''; const L = s.f[1] - s.f[0], t = (f - s.f[0] + Math.floor((CLIP - L) / 2)) / 24; if (f !== lastF) moved = now;
+        if (now - moved < 150) { if (v.paused) v.play().catch(() => {}); if (Math.abs(v.currentTime - t) > 0.2) v.currentTime = t; }
+        else { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - t) > 0.03) v.currentTime = t; } }
+      lastF = f; requestAnimationFrame(viewTick); };
+    requestAnimationFrame(viewTick); });
   const controls = document.getElementById('controls'); if (!controls) return;
   const b = $('button'); b.textContent = 'Act'; b.title = 'Record yourself acting this shot with the webcam, in time with the board (motion and performance reference)';
   b.style.cssText = 'background:#2b2b2f;color:#e8e6e3;border:1px solid #3a3a3f;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit';
   controls.insertBefore(b, document.getElementById('tc')); b.onclick = open;
-  window.__act = { open, close, st };
+  window.__act = { open, close, st, store, forget };
 }
