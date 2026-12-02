@@ -101,7 +101,9 @@ const centreOf = o => { box3.setFromObject(o); const c = box3.getCenter(new THRE
 const trackPoint = () => { const o = track.on && track.obj; if (!o || !visibleChain(o)) return null; return track.local ? o.localToWorld(track.local.clone()) : centreOf(o); };
 const trackables = () => { const seen = new Map(); window.__scene.traverse(o => { if (o.name && !seen.has(o.name) && visibleChain(o)) seen.set(o.name, o); }); return [...seen.values()]; };
 const setTrack = (obj, local, name) => { track.obj = obj; track.local = local; track.name = name || (obj && obj.name) || ''; track.on = !!obj; };
-const pickAt = (x, y) => { const r = canvas.getBoundingClientRect(), ndc = new THREE.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+const pickAt = (x, y) => { let r = canvas.getBoundingClientRect();
+  if (window.__rot) { const W = innerWidth; [x, y] = [y, W - x]; r = { left: r.top, top: W - r.right, width: r.height, height: r.width }; }
+  const ndc = new THREE.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, window.__cam);
   const hit = rc.intersectObjects(window.__scene.children, true).find(h => h.object.isMesh && visibleChain(h.object)); if (!hit) return false;
   let named = null; for (let o = hit.object; o; o = o.parent) if (o.name) { named = o; break; }
@@ -359,13 +361,18 @@ function phoneMode() {
     #phStart { position:fixed; inset:0; z-index:30; background:#000; padding:max(30px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)) !important; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:30px; font:15px system-ui; }
     /* landscape (Tim, 3 Dec 2026: "vertical with 2 joystick is kinda hard to control"): the 9:16 frame sits in the middle, the
        sticks fill both sides, the lens and Record go to the right-hand band so nothing covers the picture */
-    @media (orientation: landscape) {
-      body.phone .ph-bot { left:auto !important; right:0; top:max(64px, env(safe-area-inset-top)); bottom:auto !important; width:calc((100vw - var(--cwL, 56vh)) / 2 - 8px); background:none !important; padding:8px 12px !important; }
-      body.phone .ph-bot .ph-rec { width:62px; height:62px; }
-      body.phone .ph-zone .hint { bottom:16px; }
-      body.phone .ph-top { right:auto !important; width:calc((100vw - var(--cwL, 56vh)) / 2 - 8px); flex-wrap:wrap; background:none !important; }
-      body.phone .ph-sheet { left:auto; width:min(420px, 60vw); max-height:100dvh; overflow:auto; }
-    }
+    /* .land: the phone is sideways, or Sideways is on while the screen stays upright (Rotation Lock, iPhone, the Home Screen app):
+       then html.rot turns the whole page 90 degrees itself, so it works without the phone rotating the screen (Tim, 3 Dec 2026) */
+    body.phone { --LW:100vw; --LH:100dvh; }
+    html.rot body.phone { position:fixed; top:0; left:100vw; width:100dvh; height:100vw; transform:rotate(90deg); transform-origin:0 0; overflow:hidden; --LW:100dvh; --LH:100vw; }
+    html.rot body.phone #stage { --cw:min(100dvh, calc(100vw * 0.5625)); }
+    body.phone.land .ph-bot { left:auto !important; right:0; top:58px; bottom:auto !important; width:calc((var(--LW) - var(--cwL, 56vh)) / 2 - 8px); background:none !important; padding:8px 12px !important; }
+    body.phone.land .ph-bot .ph-rec { width:62px; height:62px; }
+    body.phone.land .ph-zone .hint { bottom:16px; }
+    body.phone.land .ph-top { right:auto !important; width:calc((var(--LW) - var(--cwL, 56vh)) / 2 - 8px); flex-wrap:wrap; background:none !important; padding-top:10px !important; }
+    body.phone.land .ph-sheet { left:auto; width:min(420px, 60vw); max-height:var(--LH); overflow:auto; }
+    body.phone:not(.land) .ph-top { overflow-x:auto; }
+    .ph-top button { flex:none; }
     .ph-sheet { position:fixed; left:0; right:0; bottom:0; z-index:20; padding:12px; padding-bottom:max(12px,env(safe-area-inset-bottom)); pointer-events:none; } .ph-sheet > * { pointer-events:auto; }
     .ph-sheet .ct-review, .ph-sheet .ph-set { width:auto; background:#1b1b1df2; font-size:13px; }
     .ph-sheet .ct-btn, .ph-sheet .ct-chip { padding:8px 12px; font-size:14px; }
@@ -447,7 +454,7 @@ function phoneMode() {
   // Re-centre, scaled by Look sensitivity; the right stick adds a turn on top
   const zee = new THREE.Vector3(0, 0, 1), eul = new THREE.Euler(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(-Math.sqrt(.5), 0, 0, Math.sqrt(.5));
   let dev = null, devRef = null, base = new THREE.Quaternion(), gyro = false, turn = 0; const helpQ = new THREE.Quaternion();   // helpQ: the tracking's accumulated pull
-  const devQuat = o => { const d = THREE.MathUtils.degToRad, so = d((screen.orientation && screen.orientation.angle) || window.orientation || 0);
+  const devQuat = o => { const d = THREE.MathUtils.degToRad, so = d(((screen.orientation && screen.orientation.angle) || window.orientation || 0) + (window.__rot ? 90 : 0));
     const q = new THREE.Quaternion(); eul.set(d(o.beta || 0), d(o.alpha || 0), -d(o.gamma || 0), 'YXZ'); q.setFromEuler(eul); q.multiply(q1); q.multiply(q0.setFromAxisAngle(zee, -so)); return q; };
   addEventListener('deviceorientation', e => { if (e.alpha == null && e.beta == null) return; gyro = true; dev = devQuat(e); if (!devRef) devRef = dev.clone(); });
   const aimQuat = () => { const q = base.clone(); if (dev && devRef) q.multiply(scaleRot(devRef.clone().invert().multiply(dev), S.look));
@@ -458,24 +465,29 @@ function phoneMode() {
   // landscape option: Android can lock the screen from the page (in full screen); iPhone can't, so it tells you to turn the phone
   // (with Rotation Lock off). The choice is remembered. When the phone turns, the gyro re-centres so the camera does not jump.
   const ORI = KEY + '-phone-ori', wantLand = () => localStorage.getItem(ORI) === 'land', isLand = () => matchMedia('(orientation: landscape)').matches;
-  const setCwL = () => document.body.style.setProperty('--cwL', getComputedStyle(document.getElementById('stage')).getPropertyValue('--cw') || (innerHeight * 0.5625) + 'px');
+  const setCwL = () => { const c = document.querySelector('#stage canvas'); document.body.style.setProperty('--cwL', (c && c.offsetWidth ? c.offsetWidth : innerHeight * 0.5625) + 'px'); };
   const lockOri = async () => { try { fullscreen(); if (screen.orientation && screen.orientation.lock) { await screen.orientation.lock(wantLand() ? 'landscape' : 'portrait'); return true; } } catch (e) {} return false; };
-  const oriLabel = () => { g('phOri').textContent = wantLand() ? '▯ Upright' : '▭ Sideways'; };
-  g('phOri').onclick = async () => { localStorage.setItem(ORI, wantLand() ? 'port' : 'land'); oriLabel();
-    if (!(await lockOri()) && wantLand() !== isLand()) msg(wantLand() ? 'Turn the phone sideways (Rotation Lock off in Control Centre).' : 'Turn the phone upright.'); };
-  oriLabel();
-  matchMedia('(orientation: landscape)').addEventListener('change', () => { setTimeout(() => { setCwL(); if (dev) { devRef = dev.clone(); } msg(isLand() ? 'Sideways: left thumb moves, right thumb height and turn.' : 'Upright.'); }, 350); });
+  const oriLabel = () => { g('phOri').textContent = wantLand() ? '▯' : '▭'; g('phOri').title = wantLand() ? 'Back to upright' : 'Hold the phone sideways'; };
+  // the page turns itself when Sideways is on but the screen did not rotate; the gyro and the thumbs are turned to match
+  const oriApply = () => { const phys = isLand(), rot = wantLand() && !phys, was = !!window.__rot; window.__rot = rot;
+    document.documentElement.classList.toggle('rot', rot); document.body.classList.toggle('land', phys || rot);
+    requestAnimationFrame(() => { setCwL(); dispatchEvent(new Event('resize')); }); if (was !== rot && dev) devRef = null; };
+  g('phOri').onclick = async () => { localStorage.setItem(ORI, wantLand() ? 'port' : 'land'); oriLabel(); oriApply();
+    await lockOri(); oriApply(); msg(wantLand() ? 'Sideways: turn the phone so the top is on your left. Left thumb moves, right thumb height and turn.' : 'Upright.'); };
+  oriLabel(); oriApply();
+  matchMedia('(orientation: landscape)').addEventListener('change', () => { setTimeout(() => { oriApply(); if (dev) devRef = null; }, 350); });
   addEventListener('resize', setCwL); setCwL();
   window.__phoneOriLock = lockOri;
 
   // half-screen floating sticks: touch anywhere on a half, the stick appears under your thumb
   const sheetOpen = () => review.open || setBox.style.display === 'block' || trBox.style.display === 'block';
+  const pt = e => window.__rot ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY };
   const stick = (zone, cb) => { const baseEl = $('div'); baseEl.className = 'ph-base'; const knob = $('div'); knob.className = 'ph-knob'; document.body.append(baseEl, knob);
     let id = null, cx = 0, cy = 0;
-    const mv = e => { if (e.pointerId !== id) return; const R = S.stick; let x = e.clientX - cx, y = e.clientY - cy; const l = Math.hypot(x, y); if (l > R) { x *= R / l; y *= R / l; }
+    const mv = e => { if (e.pointerId !== id) return; const R = S.stick, p = pt(e); let x = p.x - cx, y = p.y - cy; const l = Math.hypot(x, y); if (l > R) { x *= R / l; y *= R / l; }
       knob.style.left = (cx + x) + 'px'; knob.style.top = (cy + y) + 'px'; const dz = v => Math.abs(v) < 0.08 ? 0 : v; cb(dz(x / R), dz(y / R)); };
     zone.addEventListener('pointerdown', e => { if (picking) { picking = false; msg(pickAt(e.clientX, e.clientY) ? `Tracking ${track.name}.` : 'Nothing there to track.'); return; }
-      if (id != null || sheetOpen()) return; id = e.pointerId; zone.setPointerCapture(id); cx = e.clientX; cy = e.clientY; const R = S.stick;
+      if (id != null || sheetOpen()) return; id = e.pointerId; zone.setPointerCapture(id); const p0 = pt(e); cx = p0.x; cy = p0.y; const R = S.stick;
       Object.assign(baseEl.style, { display: 'block', left: (cx - R) + 'px', top: (cy - R) + 'px', width: 2 * R + 'px', height: 2 * R + 'px' }); knob.style.display = 'block'; mv(e); });
     zone.addEventListener('pointermove', mv);
     const up = e => { if (e.pointerId !== id) return; id = null; baseEl.style.display = knob.style.display = 'none'; cb(0, 0); };
