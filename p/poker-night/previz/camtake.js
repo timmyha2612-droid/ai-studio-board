@@ -371,7 +371,7 @@ function phoneMode() {
     body.phone.land .ph-zone .hint { bottom:16px; }
     body.phone.land .ph-top { right:auto !important; width:calc((var(--LW) - var(--cwL, 56vh)) / 2 - 8px); flex-wrap:wrap; background:none !important; padding-top:10px !important; }
     body.phone.land .ph-sheet { left:auto; width:min(420px, 60vw); max-height:var(--LH); overflow:auto; }
-    body.phone:not(.land) .ph-top { overflow-x:auto; }
+    body.phone:not(.land) .ph-top { flex-wrap:wrap; row-gap:6px; }
     .ph-top button { flex:none; }
     .ph-sheet { position:fixed; left:0; right:0; bottom:0; z-index:20; padding:12px; padding-bottom:max(12px,env(safe-area-inset-bottom)); pointer-events:none; } .ph-sheet > * { pointer-events:auto; }
     .ph-sheet .ct-review, .ph-sheet .ph-set { width:auto; background:#1b1b1df2; font-size:13px; }
