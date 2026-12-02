@@ -42,6 +42,7 @@ const queen=person(0x1a1a1f,0xd4b23a);queen.position.set(-0.98,0,0);queen.rotati
 const qc=crown.clone();queen.userData.head.add(qc);
 const sceptre=cyl(0.012,0.012,0.6,M(0xd4b23a,{metalness:.5}));sceptre.position.set(0.25,1.15,0.05);queen.add(sceptre);
 const jack=person(0x1e4f9e,0xb3271f);jack.position.set(0.98,0,0);jack.rotation.y=-Math.PI/2;
+jester.name='Jester';king.name='King';queen.name='Queen';jack.name='Jack';   // names show in the camera-take tracking list
 const cap=cyl(0.12,0.12,0.03,M(0xb3271f));cap.position.y=0.09;jack.userData.head.add(cap);
 const arrow=cyl(0.008,0.008,0.7,M(0x8a6a3a));arrow.position.set(0.25,1.18,0.05);jack.add(arrow);
 // chips
@@ -52,6 +53,7 @@ const pot=[];for(let i=0;i<5;i++){const s=cyl(0.03,0.03,0.06+0.02*(i%3),M(chipCo
 const backM=M(0x5a1f1a),kingM=M(0xd8d0bd),jokerM=M(0xd7e0c6);
 const card=(m)=>{const c=box(0.063,0.002,0.088,m);sc.add(c);return c};
 const kingCards=[0,1,2,3].map(()=>card(kingM));const kingPip=kingCards.map(c=>{const p=box(0.03,0.003,0.045,M(0x8e1d1d));c.add(p);return p});
+pot.forEach(c=>{c.name='Pot'});kingCards.forEach(c=>{c.name='King\'s cards'});
 const jokers=[0,1,2,3].map(()=>card(jokerM));jokers.forEach(c=>{const p=box(0.03,0.003,0.045,M(0x5c6b2e));c.add(p)});
 const fan=[0,1,2,3].map(()=>{const c=box(0.063,0.088,0.002,backM);sc.add(c);return c});
 // smoke

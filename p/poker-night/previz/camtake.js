@@ -48,16 +48,20 @@ const css = $('style'); css.textContent = `
 `; document.head.appendChild(css);
 
 // ---------- settings (FPS style), kept per browser ----------
-const DEF = { look: 1, lookSmooth: 0.3, move: 1, moveSmooth: 0.35, turn: 1, stick: 80, takeSmooth: 'Light' };
+const DEF = { look: 1, lookSmooth: 0.3, move: 1, moveSmooth: 0.35, turn: 1, stick: 80, takeSmooth: 'Light', trackStrength: 0.5, trackZone: 0.25 };
 const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY + '-ct-settings') || '{}'));
 const saveS = () => localStorage.setItem(KEY + '-ct-settings', JSON.stringify(S));
 const SET_ROWS = [['look', 'Look sensitivity', 0.2, 3, 0.05, 'x'], ['lookSmooth', 'Look smoothing', 0, 1, 0.05, ''], ['move', 'Move speed', 0.1, 4, 0.05, 'x'],
-  ['moveSmooth', 'Move smoothing', 0, 1, 0.05, ''], ['turn', 'Turn speed (right stick)', 0.2, 3, 0.05, 'x'], ['stick', 'Stick size', 50, 160, 5, 'px']];
+  ['moveSmooth', 'Move smoothing', 0, 1, 0.05, ''], ['turn', 'Turn speed (right stick)', 0.2, 3, 0.05, 'x'], ['stick', 'Stick size', 50, 160, 5, 'px'],
+  ['trackStrength', 'Tracking pull', 0, 1, 0.05, ''], ['trackZone', 'Tracking free zone', 0, 0.8, 0.05, '']];
+const TRACK_ROWS = SET_ROWS.filter(r => r[0].startsWith('track'));
 const fmt = (k, v) => k === 'stick' ? String(Math.round(v)) : (+v).toFixed(2);
-const settingsHTML = rows => `<div class="ct-set">${rows.map(([k, l, a, b, st, u]) => `<span>${l}</span><input type="range" data-s="${k}" min="${a}" max="${b}" step="${st}" value="${S[k]}"><span class="v" data-v="${k}">${fmt(k, S[k])}${u}</span>`).join('')}
-  <span>Take smoothing</span><select data-s="takeSmooth" class="ct-btn" style="padding:2px 4px"><option>Off</option><option>Light</option><option>Heavy</option></select><span></span></div>
-  <div class="ct-row" style="margin-top:8px"><span class="sp"></span><button class="ct-btn" data-reset="1">Defaults</button></div>`;
-const wireSettings = (box, rows) => { box.innerHTML = settingsHTML(rows); box.querySelector('[data-s="takeSmooth"]').value = S.takeSmooth;
+const settingsHTML = (rows, full) => `<div class="ct-set">${rows.map(([k, l, a, b, st, u]) => `<span>${l}</span><input type="range" data-s="${k}" min="${a}" max="${b}" step="${st}" value="${S[k]}"><span class="v" data-v="${k}">${fmt(k, S[k])}${u}</span>`).join('')}
+  ${full ? `<span>Take smoothing</span><select data-s="takeSmooth" class="ct-btn" style="padding:2px 4px"><option>Off</option><option>Light</option><option>Heavy</option></select><span></span>` : ''}</div>
+  ${full ? `<div class="ct-row" style="margin-top:8px"><span class="sp"></span><button class="ct-btn" data-reset="1">Defaults</button></div>` : ''}`;
+const wireSettings = (box, rows, full = true) => { box.innerHTML = settingsHTML(rows, full); if (!full) { box.oninput = e => { const k = e.target.dataset.s; if (!k) return; S[k] = +e.target.value; saveS();
+      const row = rows.find(r => r[0] === k), v = box.querySelector(`[data-v="${k}"]`); if (v && row) v.textContent = fmt(k, S[k]) + row[5]; }; return; }
+  box.querySelector('[data-s="takeSmooth"]').value = S.takeSmooth;
   box.oninput = box.onchange = e => { const k = e.target.dataset.s; if (!k) return; S[k] = k === 'takeSmooth' ? e.target.value : +e.target.value; saveS();
     const row = rows.find(r => r[0] === k), v = box.querySelector(`[data-v="${k}"]`); if (v && row) v.textContent = fmt(k, S[k]) + row[5]; };
   box.querySelector('[data-reset]').onclick = () => { Object.assign(S, DEF); saveS(); wireSettings(box, rows); }; };
@@ -86,6 +90,31 @@ const stepRig = (dt, wish, boost = 1) => {
 const scaleRot = (q, k) => { const w = Math.min(1, Math.abs(q.w)), ang = 2 * Math.acos(w), s = Math.sqrt(Math.max(1e-12, 1 - w * w)), sg = q.w < 0 ? -1 : 1;
   if (ang < 1e-6) return new THREE.Quaternion(); return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(sg * q.x / s, sg * q.y / s, sg * q.z / s), ang * k); };
 
+// ---------- tracking (Tim, 2 Dec 2026): a soft aim assist, not a hard lock. Pick what to track (a character, a prop, or a point you
+// tap on the frame); while it sits inside the free zone around the centre you aim freely; when it drifts out, the camera is pulled
+// back toward it, as hard as the Tracking pull setting. The tracked point follows the object when it moves.
+const track = { obj: null, local: null, name: '', on: false };
+const visibleChain = o => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
+const box3 = new THREE.Box3();
+const centreOf = o => { box3.setFromObject(o); const c = box3.getCenter(new THREE.Vector3()), h = box3.max.y - box3.min.y; if (h > 1) c.y = box3.min.y + 0.82 * h; return c; };   // a person: about head height
+const trackPoint = () => { const o = track.on && track.obj; if (!o || !visibleChain(o)) return null; return track.local ? o.localToWorld(track.local.clone()) : centreOf(o); };
+const trackables = () => { const seen = new Map(); window.__scene.traverse(o => { if (o.name && !seen.has(o.name) && visibleChain(o)) seen.set(o.name, o); }); return [...seen.values()]; };
+const setTrack = (obj, local, name) => { track.obj = obj; track.local = local; track.name = name || (obj && obj.name) || ''; track.on = !!obj; };
+const pickAt = (x, y) => { const r = canvas.getBoundingClientRect(), ndc = new THREE.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, window.__cam);
+  const hit = rc.intersectObjects(window.__scene.children, true).find(h => h.object.isMesh && visibleChain(h.object)); if (!hit) return false;
+  let named = null; for (let o = hit.object; o; o = o.parent) if (o.name) { named = o; break; }
+  const o = named || hit.object; setTrack(o, o.worldToLocal(hit.point.clone()), (named ? named.name + ' (point)' : 'picked point')); return true; };
+// returns the small turn (to premultiply on the aim) that pulls the tracked point back toward the free zone
+const assist = (dt, q, lens) => { const T = trackPoint(); if (!T || S.trackStrength <= 0) return null;
+  const v = T.clone().sub(rig.p).applyQuaternion(q.clone().invert()); if (v.lengthSq() < 1e-6) return null;
+  const hv = Math.atan(18 / lens), hh = Math.atan(18 * 9 / 16 / lens);   // half the frame, as angles (36 mm on the tall side, 9:16)
+  const ey = Math.atan2(v.x, -v.z), ep = Math.atan2(v.y, Math.hypot(v.x, v.z) * Math.sign(-v.z || 1));
+  const nx = ey / hh, ny = ep / hv, m = Math.hypot(nx, ny); if (m <= S.trackZone) return null;
+  const k = (m - S.trackZone) / m, f = 1 - Math.exp(-dt * S.trackStrength * 8);
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q), up = rig.top ? new THREE.Vector3(0, 1, 0).applyQuaternion(q) : new THREE.Vector3(0, 1, 0);
+  return new THREE.Quaternion().setFromAxisAngle(up, -ey * k * f).multiply(new THREE.Quaternion().setFromAxisAngle(right, ep * k * f)); };
+
 // ---------- takes: free length samples at 24 per second; pick a part; fit it to the shot's 97 keyframes ----------
 const fitPart = (sm, a, len, N = CLIP) => { const out = []; for (let n = 0; n <= N; n++) { const x = Math.max(0, Math.min(sm.length - 1, a + (N ? n / N : 0) * len)), i = Math.floor(x), j = Math.min(sm.length - 1, i + 1), u = x - i;
     const A = sm[i], B = sm[j], m = (p, q) => p.map((v, k) => v + (q[k] - v) * u); out.push({ p: m(A.p, B.p), q: m(A.q, B.q), lens: A.lens + (B.lens - A.lens) * u }); } return out; };
@@ -109,7 +138,14 @@ const runClock = (now, c) => { const r = clock.rec;
 // ---------- the overlay on the frame ----------
 const canvas = document.getElementById('c'); const wrap = $('div'); wrap.className = 'ct-frame'; canvas.parentNode.insertBefore(wrap, canvas); wrap.appendChild(canvas);
 const badge = $('div'); badge.className = 'ct-badge'; badge.style.display = 'none'; const count = $('div'); count.className = 'ct-count'; wrap.append(badge, count);
-const overlay = (k, label) => { const r = clock.rec, recOn = r && r.phase === 'rec';
+const ring = $('div', 'position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid #6fdc8c;border-radius:50%;box-shadow:0 0 0 1px #0008;pointer-events:none;display:none');
+const zoneEl = $('div', 'position:absolute;border:1px dashed #ffffff55;border-radius:50%;pointer-events:none;display:none;transform:translate(-50%,-50%);left:50%;top:50%');
+wrap.append(zoneEl, ring);
+const trackOverlay = () => { const T = trackPoint(); if (!T) { ring.style.display = zoneEl.style.display = 'none'; return; }
+  zoneEl.style.display = ''; zoneEl.style.width = (S.trackZone * 100) + '%'; zoneEl.style.height = (S.trackZone * 100) + '%';
+  const p = T.clone().project(window.__cam); if (p.z > 1) { ring.style.display = 'none'; return; }
+  ring.style.display = ''; ring.style.left = ((p.x + 1) / 2 * 100) + '%'; ring.style.top = ((1 - p.y) / 2 * 100) + '%'; };
+const overlay = (k, label) => { trackOverlay(); const r = clock.rec, recOn = r && r.phase === 'rec';
   if (r && r.phase === 'count') { count.style.display = 'flex'; count.textContent = Math.ceil((r.at - performance.now()) / 1000); } else count.style.display = 'none';
   badge.style.display = label || recOn ? '' : 'none'; badge.classList.toggle('rec', !!recOn); badge.textContent = recOn ? `REC  ${(k / 24).toFixed(1)} s` : label || ''; };
 
@@ -175,10 +211,16 @@ function desktopMode() {
   const phB = $('button'); phB.className = 'ct-btn'; phB.textContent = 'Phone cam'; phB.title = 'Use your phone as the camera (gyro and thumb sticks)';
   controls.insertBefore(phB, document.getElementById('tc')); controls.insertBefore(flyB, phB);
   const bar = $('div'); bar.className = 'ct-bar'; controls.after(bar);
-  bar.innerHTML = `<span id="ctHelp"></span><span style="margin-left:auto"></span><button class="ct-btn" id="ctSet">Settings</button>
+  bar.innerHTML = `<span id="ctHelp"></span><span style="margin-left:auto"></span><select class="ct-btn" id="ctTrack" title="Soft tracking: keeps what you pick in or near the centre"></select><button class="ct-btn" id="ctSet">Settings</button>
     <button class="ct-btn" id="ctRec">Record (R)</button><button class="ct-btn" id="ctUndo" style="display:none">Undo take</button>`;
   const setBox = $('div', 'display:none;width:var(--cw);background:#1b1b1d;border:1px solid #3a3a3f;border-radius:8px;padding:10px;color:#e8e6e3'); bar.after(setBox);
   wireSettings(setBox, SET_ROWS.filter(r => !['turn', 'stick'].includes(r[0])));
+  const trSel = bar.querySelector('#ctTrack'); let picking = false;
+  const fillTrack = () => { const list = trackables().map(o => o.name); trSel.innerHTML = `<option value="">Track: off</option>${list.map(n => `<option${track.on && track.name === n ? ' selected' : ''}>${n}</option>`).join('')}` +
+      `${track.on && !list.includes(track.name) ? `<option selected>${track.name}</option>` : ''}<option value="__pick">Pick on the frame...</option>`; };
+  trSel.onfocus = trSel.onmousedown = fillTrack;
+  trSel.onchange = () => { const v = trSel.value; if (v === '__pick') { picking = true; say('<b>Click what to track</b> on the frame.'); return; }
+    if (!v) { setTrack(null); return; } if (track.on && track.name === v) return; setTrack(trackables().find(o => o.name === v), null, v); };
   const revBox = $('div'); setBox.after(revBox);
   const help = bar.querySelector('#ctHelp'), recB = bar.querySelector('#ctRec'), undoB = bar.querySelector('#ctUndo');
   bar.querySelector('#ctSet').onclick = () => { setBox.style.display = setBox.style.display === 'none' ? 'block' : 'none'; };
@@ -212,7 +254,8 @@ function desktopMode() {
     if (e.key === 'Escape') { if (clock.rec) { clock.rec = null; recB.textContent = 'Record (R)'; } else if (review.open) review.close(); else leave(); } }, true);
   addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); keys.delete(e.key); }, true);
   addEventListener('blur', () => keys.clear());
-  canvas.addEventListener('pointerdown', e => { if (mode !== 'fly' || review.open) return; drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); e.preventDefault(); });
+  canvas.addEventListener('pointerdown', e => { if (picking) { picking = false; if (pickAt(e.clientX, e.clientY)) { fillTrack(); say(`Tracking <b>${track.name}</b>. Pull and free zone are in Settings.`); } else say('Nothing there to track.'); e.preventDefault(); return; }
+    if (mode !== 'fly' || review.open) return; drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); e.preventDefault(); });
   canvas.addEventListener('pointermove', e => { if (mode !== 'fly' || !drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY };
     const k = 0.0035 * S.look * Math.min(1, 40 / rig.lens) * (keys.has('Alt') ? 0.3 : 1);   // longer lens, finer aim
     const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -dx * k), pitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -dy * k);
@@ -227,6 +270,7 @@ function desktopMode() {
       if (review.open) { const v = review.view(now); if (v) { showPose(v.c); live.id = rig.id; window.__clipFrame(rig.id, v.n, false); overlay(0, 'REVIEW · shot ' + rig.id); } }
       else {
         const wish = { x: (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), y: (keys.has('e') ? 1 : 0) - (keys.has('q') ? 1 : 0), z: (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0) };
+        const d = assist(dt, rig.raw, rig.lens); if (d) rig.raw.premultiply(d);
         stepRig(dt, wish, keys.has('Shift') ? 3 : keys.has('Alt') ? 0.25 : 1);
         const c = pose(); showPose(c); live.id = rig.id; const t = runClock(now, c);
         if (t.done) toggleRec();
@@ -297,7 +341,7 @@ function phoneMode() {
   `; document.head.appendChild(st);
   const top = $('div'); top.className = 'ph'; top.style.cssText = 'left:0;right:0;top:0;padding:10px;padding-top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center;background:linear-gradient(#000a,#0000)';
   top.innerHTML = `<button id="phPrev">&lsaquo;</button><b id="phShot" style="font-size:16px">#1</b><button id="phNext">&rsaquo;</button>
-    <span id="phLink" style="margin-left:auto;font-size:12px;opacity:.8">linking...</span><button id="phGear" aria-label="Settings">⚙</button><button id="phReset" title="Back to the shot's start camera">Reset</button>`;
+    <span id="phLink" style="margin-left:auto;font-size:12px;opacity:.8">linking...</span><button id="phTrack" aria-label="Tracking">◎</button><button id="phGear" aria-label="Settings">⚙</button><button id="phReset" title="Back to the shot's start camera">Reset</button>`;
   const bot = $('div'); bot.className = 'ph'; bot.style.cssText = 'left:0;right:0;bottom:0;padding:10px 14px;padding-bottom:max(14px,env(safe-area-inset-bottom));background:linear-gradient(#0000,#000b);pointer-events:none';
   bot.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;pointer-events:auto"><span>Lens</span><input id="phLens" type="range" min="0" max="1" step="0.001" style="flex:1">
       <b id="phMm" style="width:52px;text-align:right">50 mm</b></div>
@@ -306,7 +350,7 @@ function phoneMode() {
     <div id="phMsg" style="text-align:center;margin-top:8px;font-size:12px;opacity:.85;min-height:16px"></div>`;
   const zL = $('div'); zL.className = 'ph-zone'; zL.style.cssText = 'left:0;width:50%'; zL.innerHTML = '<div class="hint">move</div>';
   const zR = $('div'); zR.className = 'ph-zone'; zR.style.cssText = 'right:0;width:50%'; zR.innerHTML = '<div class="hint">up / down · turn</div>';
-  const sheet = $('div'); sheet.className = 'ph-sheet'; const revBox = $('div'), setBox = $('div'); setBox.className = 'ph-set'; sheet.append(setBox, revBox);
+  const sheet = $('div'); sheet.className = 'ph-sheet'; const revBox = $('div'), setBox = $('div'), trBox = $('div'); setBox.className = trBox.className = 'ph-set'; sheet.append(trBox, setBox, revBox);
   const start = $('div'); start.id = 'phStart';
   start.innerHTML = `<b style="font-size:20px">${(P.title || 'Previz')} · phone cam</b><div>Hold the phone upright like a camera. Tilt and turn it to aim. Left half of the screen: move.
     Right half: up and down, and turn. Record as long as you like, then pick the part to keep and send it to your computer.</div>
@@ -315,28 +359,39 @@ function phoneMode() {
   const g = id => document.getElementById(id), msg = t => { g('phMsg').textContent = t; };
   const ids = SH.map(s => s.id); let idx = 0;
   wireSettings(setBox, SET_ROWS);
-  g('phGear').onclick = () => { setBox.style.display = setBox.style.display === 'block' ? 'none' : 'block'; };
+  g('phGear').onclick = () => { trBox.style.display = 'none'; setBox.style.display = setBox.style.display === 'block' ? 'none' : 'block'; };
+  let picking = false;
+  const fillTrack = () => { const list = trackables().map(o => o.name);
+    trBox.innerHTML = `<b>Tracking</b> <span style="opacity:.7">keeps it in or near the centre, softly</span><div class="ct-row" style="margin:10px 0">
+      <button class="ct-chip${track.on ? '' : ' on'}" data-tr="">Off</button>${list.map(n => `<button class="ct-chip${track.on && track.name === n ? ' on' : ''}" data-tr="${n}">${n}</button>`).join('')}
+      ${track.on && !list.includes(track.name) ? `<button class="ct-chip on" data-tr="${track.name}">${track.name}</button>` : ''}<button class="ct-chip" data-tr="__pick">Tap on the frame</button></div><div class="trs"></div>`;
+    wireSettings(trBox.querySelector('.trs'), TRACK_ROWS, false); };
+  trBox.addEventListener('click', e => { const v = e.target.dataset.tr; if (v == null) return;
+    if (v === '__pick') { picking = true; trBox.style.display = 'none'; msg('Tap what to track.'); return; }
+    if (!v) setTrack(null); else if (!(track.on && track.name === v)) setTrack(trackables().find(o => o.name === v), null, v); fillTrack(); });
+  g('phTrack').onclick = () => { setBox.style.display = 'none'; if (trBox.style.display === 'block') { trBox.style.display = 'none'; return; } fillTrack(); trBox.style.display = 'block'; };
 
   // gyro: device orientation to a camera quaternion (the standard three.js method), relative to where you held the phone at
   // Re-centre, scaled by Look sensitivity; the right stick adds a turn on top
   const zee = new THREE.Vector3(0, 0, 1), eul = new THREE.Euler(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(-Math.sqrt(.5), 0, 0, Math.sqrt(.5));
-  let dev = null, devRef = null, base = new THREE.Quaternion(), gyro = false, turn = 0;
+  let dev = null, devRef = null, base = new THREE.Quaternion(), gyro = false, turn = 0; const helpQ = new THREE.Quaternion();   // helpQ: the tracking's accumulated pull
   const devQuat = o => { const d = THREE.MathUtils.degToRad, so = d((screen.orientation && screen.orientation.angle) || window.orientation || 0);
     const q = new THREE.Quaternion(); eul.set(d(o.beta || 0), d(o.alpha || 0), -d(o.gamma || 0), 'YXZ'); q.setFromEuler(eul); q.multiply(q1); q.multiply(q0.setFromAxisAngle(zee, -so)); return q; };
   addEventListener('deviceorientation', e => { if (e.alpha == null && e.beta == null) return; gyro = true; dev = devQuat(e); if (!devRef) devRef = dev.clone(); });
   const aimQuat = () => { const q = base.clone(); if (dev && devRef) q.multiply(scaleRot(devRef.clone().invert().multiply(dev), S.look));
     return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn).multiply(q); };
-  const recentre = () => { base.copy(aimQuat()); turn = 0; devRef = dev ? dev.clone() : null; };
+  const recentre = () => { base.copy(helpQ.clone().multiply(aimQuat())); helpQ.identity(); turn = 0; devRef = dev ? dev.clone() : null; };
   const toMm = v => Math.round(12 * Math.pow(200 / 12, v)), toV = mm => Math.log(mm / 12) / Math.log(200 / 12);
   g('phLens').oninput = e => { rig.lens = toMm(+e.target.value); };
 
   // half-screen floating sticks: touch anywhere on a half, the stick appears under your thumb
-  const sheetOpen = () => review.open || setBox.style.display === 'block';
+  const sheetOpen = () => review.open || setBox.style.display === 'block' || trBox.style.display === 'block';
   const stick = (zone, cb) => { const baseEl = $('div'); baseEl.className = 'ph-base'; const knob = $('div'); knob.className = 'ph-knob'; document.body.append(baseEl, knob);
     let id = null, cx = 0, cy = 0;
     const mv = e => { if (e.pointerId !== id) return; const R = S.stick; let x = e.clientX - cx, y = e.clientY - cy; const l = Math.hypot(x, y); if (l > R) { x *= R / l; y *= R / l; }
       knob.style.left = (cx + x) + 'px'; knob.style.top = (cy + y) + 'px'; const dz = v => Math.abs(v) < 0.08 ? 0 : v; cb(dz(x / R), dz(y / R)); };
-    zone.addEventListener('pointerdown', e => { if (id != null || sheetOpen()) return; id = e.pointerId; zone.setPointerCapture(id); cx = e.clientX; cy = e.clientY; const R = S.stick;
+    zone.addEventListener('pointerdown', e => { if (picking) { picking = false; msg(pickAt(e.clientX, e.clientY) ? `Tracking ${track.name}.` : 'Nothing there to track.'); return; }
+      if (id != null || sheetOpen()) return; id = e.pointerId; zone.setPointerCapture(id); cx = e.clientX; cy = e.clientY; const R = S.stick;
       Object.assign(baseEl.style, { display: 'block', left: (cx - R) + 'px', top: (cy - R) + 'px', width: 2 * R + 'px', height: 2 * R + 'px' }); knob.style.display = 'block'; mv(e); });
     zone.addEventListener('pointermove', mv);
     const up = e => { if (e.pointerId !== id) return; id = null; baseEl.style.display = knob.style.display = 'none'; cb(0, 0); };
@@ -346,7 +401,7 @@ function phoneMode() {
   // link to the computer
   let conn = null, lastStart = null;
   const send = m => { if (conn && conn.open) conn.send(m); };
-  const useStart = (id, c) => { setShot(id, c); base.copy(rig.raw); turn = 0; devRef = dev ? dev.clone() : null; g('phLens').value = toV(rig.lens); clock.t0 = performance.now(); };
+  const useStart = (id, c) => { setShot(id, c); base.copy(rig.raw); turn = 0; helpQ.identity(); devRef = dev ? dev.clone() : null; g('phLens').value = toV(rig.lens); clock.t0 = performance.now(); };
   const review = makeReview(revBox, {
     send: (id, frames) => { if (!(conn && conn.open)) { msg('Not linked to the computer: open Phone cam there and scan again.'); return; } send({ t: 'take', id, frames }); },
     retake: () => { useStart(rig.id, lastStart); startRec(); g('phRec').classList.add('on'); }, closed: () => { bot.style.display = ''; } });
@@ -380,7 +435,8 @@ function phoneMode() {
   const tick = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; let c, n, k = 0;
     if (review.open) { const v = review.view(now); c = v.c; n = v.n; }
     else {
-      turn -= rx * dt * 1.4 * S.turn; rig.raw.copy(aimQuat());
+      turn -= rx * dt * 1.4 * S.turn; rig.raw.copy(helpQ).multiply(aimQuat());
+      const d = assist(dt, rig.raw, rig.lens); if (d) { helpQ.premultiply(d); rig.raw.premultiply(d); }
       stepRig(dt, { x: mx, y: -ry, z: -my }); c = pose(); g('phMm').textContent = Math.round(rig.lens) + ' mm';
       const t = runClock(now, c); n = t.n; k = t.k || 0; if (t.done) stopRec(); }
     showPose(c); live.id = rig.id;
