@@ -108,6 +108,7 @@
     if (mobile && !q.has('phone') && !q.has('desktop')) { location.replace(location.pathname + '?phone=' + (localStorage.getItem(KEY + '-phone-code') || 'solo')); return; } }   // the timing as written in shots.js (the editor's reset check uses this)
   // applies shot lengths (frames per shot id) to the shots, from the shot file's timing; the phone calls it with the computer's lengths
   window.__applyDurs = D => { const src = window.__SHOTS_SRC_F; let t = src[0][0]; SH.forEach((s, i) => { const L = Math.max(6, Math.min(Math.max(96, src[i][1] - src[i][0]), (D && D[s.id]) || (src[i][1] - src[i][0]))); s.f = [t, t + L]; t += L; }); };
+  const SIG = JSON.stringify(window.__SHOTS_SRC_F); if (localStorage.getItem(KEY + '-durations-src') !== SIG) { localStorage.removeItem(KEY + '-durations'); localStorage.setItem(KEY + '-durations-src', SIG); }   // lengths edited for an older shot file do not carry over
   const D = JSON.parse(localStorage.getItem(KEY + '-durations') || '{}'); if (Object.keys(D).length) window.__applyDurs(D);
   // the board helper (tools/board_server.py): this page itself when it serves the board, otherwise the same Mac's helper
   window.__SRV = (location.port === '8765' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) ? '' : 'http://127.0.0.1:8765'; })();
