@@ -397,17 +397,19 @@ draw();
         studio.transaction(({ set }) => { for (const c of ['x', 'y', 'z']) { set(r.obj.props.position[c], pp[c]); set(r.obj.props.target[c], qq[c]); } set(r.obj.props.lens, +(+L).toFixed(2)); set(r.obj.props['use this camera'], use); }); });
       r.sheet.sequence.position = 0; } finally { window.__thBusy = false; } fromTheatre(id); };
   const V3 = a => new THREE.Vector3(a[0], a[1], a[2]);
-  // writeKeys (2 Dec 2026): replaces every keyframe on a shot's camera tracks in one step (one Cmd+Z undoes it), so a recorded take or a
+  // writeKeys (2 Dec 2026): replaces every keyframe on a shot's camera tracks, so a recorded take or a
   // picker never leaves old keys behind between the new ones. keys: [[seconds, [px,py,pz], [tx,ty,tz], lens], ...]
   const TRACK = { '["position","x"]': k => k[1][0], '["position","y"]': k => k[1][1], '["position","z"]': k => k[1][2],
     '["target","x"]': k => k[2][0], '["target","y"]': k => k[2][1], '["target","z"]': k => k[2][2], '["lens"]': k => k[3] };
   const camTracks = id => { const S = window.__TheatreJS_CoreBundle._studio, a = shots[id].obj.address;
-    return { S, a, tbo: core.val(S.atomP.historic.coreByProject[a.projectId].sheetsById[a.sheetId].sequence.tracksByObject[a.objectKey]) }; };
+    return { S, a: { projectId: a.projectId, sheetId: a.sheetId, objectKey: a.objectKey }, tbo: S._store.getState().historic.coreByProject[a.projectId].sheetsById[a.sheetId].sequence.tracksByObject[a.objectKey] }; };
+  // delete, then add, as two steps (Theatre refuses both in one step); Cmd+Z twice, or Undo take, goes back
   const writeTracks = (id, perTrack) => { const { S, a, tbo } = camTracks(id);   // perTrack: { trackId: [keyframes] }
+    const old = Object.fromEntries(Object.keys(perTrack).map(tid => [tid, (tbo.trackData[tid]?.keyframes || []).map(k => String(k.id))]));
     S.transaction(({ stateEditors }) => { const E = stateEditors.coreByProject.historic.sheetsById.sequence;
-      for (const [tid, kfs] of Object.entries(perTrack)) { const old = (tbo.trackData[tid]?.keyframes || []).map(k => k.id);
-        if (old.length) E.deleteKeyframes({ ...a, trackId: tid, keyframeIds: old });
-        if (kfs.length) E.replaceKeyframes({ ...a, trackId: tid, keyframes: kfs, snappingFunction: p => p }); } }); };
+      for (const tid in old) if (old[tid].length) E.deleteKeyframes({ ...a, trackId: tid, keyframeIds: old[tid] }); });
+    S.transaction(({ stateEditors }) => { const E = stateEditors.coreByProject.historic.sheetsById.sequence;
+      for (const [tid, kfs] of Object.entries(perTrack)) if (kfs.length) E.replaceKeyframes({ ...a, trackId: tid, keyframes: kfs, snappingFunction: p => p }); }); };
   const writeKeys = (id, keys, use) => { const r = shots[id], { tbo } = camTracks(id), stamp = Date.now().toString(36), per = {};
     for (const [path, tid] of Object.entries(tbo.trackIdByPropPath)) { const f = TRACK[path]; if (!f) continue;
       per[tid] = keys.map((k, i) => ({ id: tid + '_' + stamp + '_' + i, position: +(+k[0]).toFixed(4), connectedRight: true, handles: [0.5, 1, 0.5, 0], type: 'bezier', value: +(+f(k)).toFixed(4) })); }

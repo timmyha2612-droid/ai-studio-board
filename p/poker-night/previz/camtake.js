@@ -4,7 +4,7 @@
 //  - Phone cam: the computer shows a QR code; the phone opens this page with ?phone=CODE, aims with its gyro, moves with thumb pads,
 //    and records. The phone streams its camera to the computer live (same Wi-Fi, PeerJS) and sends the finished take there.
 // A take is the shot's whole 4 s clip (frames 0 to 96 at 24 fps), played in real time while you move. It replaces that shot's camera
-// keyframes in one step: Cmd+Z in the editor or "Undo take" brings the old move back. Roll is not recorded (the camera has no roll key).
+// keyframes: "Undo take" brings the old move back. Roll is not recorded (the camera has no roll key).
 const wait = f => new Promise(r => { const t = setInterval(() => { const v = f(); if (v) { clearInterval(t); r(v); } }, 50); });
 const THREE = await wait(() => window.__THREE);
 await window.__ready;
@@ -94,7 +94,7 @@ function desktopMode() {
   recB.onclick = () => { if (mode === 'fly' && !clock.rec) startRec(); };
   undoB.onclick = () => { if (lastSaved && window.__thUndoTake(lastSaved)) { say(`Take on shot ${lastSaved} undone: the old move is back.`); undoB.style.display = 'none'; lastSaved = null; } };
   const saveTake = (id, frames) => { try { window.__thTake(id, frames); lastSaved = id; undoB.style.display = ''; bar.classList.add('show');
-      say(`<b>Take saved to shot ${id}.</b> It is now that shot's camera keyframes (refine them in the timeline). Undo take or Cmd+Z brings the old move back.`); return true; }
+      say(`<b>Take saved to shot ${id}.</b> It is now that shot's camera keyframes (refine them in the timeline). Undo take brings the old move back.`); return true; }
     catch (e) { console.error(e); say('Could not write the take: ' + e.message); return false; } };
 
   // fly controls: keys and mouse (only while flying)
