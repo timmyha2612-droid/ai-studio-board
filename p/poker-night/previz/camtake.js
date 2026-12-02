@@ -357,6 +357,15 @@ function phoneMode() {
     #phPairSheet #ppGo { height:52px; padding:0 18px; border-radius:14px; border:0; background:#34c759; color:#000; font:700 16px system-ui; }
     #phPairSheet .pp-cancel { height:48px; border-radius:14px; border:0; background:#1c1c1f; color:#fff; font:600 16px system-ui; }
     #phStart { position:fixed; inset:0; z-index:30; background:#000; padding:max(30px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)) !important; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:30px; font:15px system-ui; }
+    /* landscape (Tim, 3 Dec 2026: "vertical with 2 joystick is kinda hard to control"): the 9:16 frame sits in the middle, the
+       sticks fill both sides, the lens and Record go to the right-hand band so nothing covers the picture */
+    @media (orientation: landscape) {
+      body.phone .ph-bot { left:auto !important; right:0; top:max(64px, env(safe-area-inset-top)); bottom:auto !important; width:calc((100vw - var(--cwL, 56vh)) / 2 - 8px); background:none !important; padding:8px 12px !important; }
+      body.phone .ph-bot .ph-rec { width:62px; height:62px; }
+      body.phone .ph-zone .hint { bottom:16px; }
+      body.phone .ph-top { right:auto !important; width:calc((100vw - var(--cwL, 56vh)) / 2 - 8px); flex-wrap:wrap; background:none !important; }
+      body.phone .ph-sheet { left:auto; width:min(420px, 60vw); max-height:100dvh; overflow:auto; }
+    }
     .ph-sheet { position:fixed; left:0; right:0; bottom:0; z-index:20; padding:12px; padding-bottom:max(12px,env(safe-area-inset-bottom)); pointer-events:none; } .ph-sheet > * { pointer-events:auto; }
     .ph-sheet .ct-review, .ph-sheet .ph-set { width:auto; background:#1b1b1df2; font-size:13px; }
     .ph-sheet .ct-btn, .ph-sheet .ct-chip { padding:8px 12px; font-size:14px; }
@@ -364,10 +373,10 @@ function phoneMode() {
     .ph-set { border:1px solid #3a3a3f; border-radius:8px; padding:12px; color:#e8e6e3; display:none; margin-bottom:8px; }
     .ph-set .ct-set { grid-template-columns: 1fr 140px 44px; gap:12px 10px; font-size:13px; }
   `; document.head.appendChild(st);
-  const top = $('div'); top.className = 'ph'; top.style.cssText = 'left:0;right:0;top:0;padding:10px;padding-top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center;background:linear-gradient(#000a,#0000)';
+  const top = $('div'); top.className = 'ph ph-top'; top.style.cssText = 'left:0;right:0;top:0;padding:10px;padding-top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center;background:linear-gradient(#000a,#0000)';
   top.innerHTML = `<button id="phHome" aria-label="Home">⌂</button><button id="phPrev">&lsaquo;</button><b id="phShot" style="font-size:16px">#1</b><button id="phNext">&rsaquo;</button>
-    <span id="phLink" style="margin-left:auto;font-size:12px;opacity:.8">linking...</span><button id="phTrack" aria-label="Tracking">◎</button><button id="phGear" aria-label="Settings">⚙</button><button id="phReset" title="Back to the shot's start camera">Reset</button>`;
-  const bot = $('div'); bot.className = 'ph'; bot.style.cssText = 'left:0;right:0;bottom:0;padding:10px 14px;padding-bottom:max(14px,env(safe-area-inset-bottom));background:linear-gradient(#0000,#000b);pointer-events:none';
+    <span id="phLink" style="margin-left:auto;font-size:12px;opacity:.8">linking...</span><button id="phTrack" aria-label="Tracking">◎</button><button id="phOri" aria-label="Landscape or portrait" title="Hold the phone sideways or upright">⟳</button><button id="phGear" aria-label="Settings">⚙</button><button id="phReset" title="Back to the shot's start camera">Reset</button>`;
+  const bot = $('div'); bot.className = 'ph ph-bot'; bot.style.cssText = 'left:0;right:0;bottom:0;padding:10px 14px;padding-bottom:max(14px,env(safe-area-inset-bottom));background:linear-gradient(#0000,#000b);pointer-events:none';
   bot.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;pointer-events:auto"><span>Lens</span><input id="phLens" type="range" min="0" max="1" step="0.001" style="flex:1">
       <b id="phMm" style="width:52px;text-align:right">50 mm</b></div>
     <div style="display:flex;align-items:center;justify-content:center;gap:16px"><button id="phAim" style="pointer-events:auto">Re-centre</button>
@@ -446,6 +455,18 @@ function phoneMode() {
   const recentre = () => { base.copy(helpQ.clone().multiply(aimQuat())); helpQ.identity(); turn = 0; devRef = dev ? dev.clone() : null; };
   const toMm = v => Math.round(12 * Math.pow(200 / 12, v)), toV = mm => Math.log(mm / 12) / Math.log(200 / 12);
   g('phLens').oninput = e => { rig.lens = toMm(+e.target.value); };
+  // landscape option: Android can lock the screen from the page (in full screen); iPhone can't, so it tells you to turn the phone
+  // (with Rotation Lock off). The choice is remembered. When the phone turns, the gyro re-centres so the camera does not jump.
+  const ORI = KEY + '-phone-ori', wantLand = () => localStorage.getItem(ORI) === 'land', isLand = () => matchMedia('(orientation: landscape)').matches;
+  const setCwL = () => document.body.style.setProperty('--cwL', getComputedStyle(document.getElementById('stage')).getPropertyValue('--cw') || (innerHeight * 0.5625) + 'px');
+  const lockOri = async () => { try { fullscreen(); if (screen.orientation && screen.orientation.lock) { await screen.orientation.lock(wantLand() ? 'landscape' : 'portrait'); return true; } } catch (e) {} return false; };
+  const oriLabel = () => { g('phOri').textContent = wantLand() ? '▯ Upright' : '▭ Sideways'; };
+  g('phOri').onclick = async () => { localStorage.setItem(ORI, wantLand() ? 'port' : 'land'); oriLabel();
+    if (!(await lockOri()) && wantLand() !== isLand()) msg(wantLand() ? 'Turn the phone sideways (Rotation Lock off in Control Centre).' : 'Turn the phone upright.'); };
+  oriLabel();
+  matchMedia('(orientation: landscape)').addEventListener('change', () => { setTimeout(() => { setCwL(); if (dev) { devRef = dev.clone(); } msg(isLand() ? 'Sideways: left thumb moves, right thumb height and turn.' : 'Upright.'); }, 350); });
+  addEventListener('resize', setCwL); setCwL();
+  window.__phoneOriLock = lockOri;
 
   // half-screen floating sticks: touch anywhere on a half, the stick appears under your thumb
   const sheetOpen = () => review.open || setBox.style.display === 'block' || trBox.style.display === 'block';
@@ -496,7 +517,7 @@ function phoneMode() {
     peer.on('error', e => { if (!conn) g('phLink').textContent = e.type === 'peer-unavailable' ? 'computer not found' : 'link problem: ' + e.type; linkState(); tryAgain(); }); };
   g('phAct').onclick = () => { fullscreen(); start.style.display = 'none'; window.__actFromHome = true; window.__act && window.__act.open(); };
   window.__phoneHome = home;
-  g('phGo').onclick = async () => { fullscreen();
+  g('phGo').onclick = async () => { fullscreen(); if (localStorage.getItem(KEY + '-phone-ori') === 'land' && window.__phoneOriLock) window.__phoneOriLock();
     try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const p = await DeviceOrientationEvent.requestPermission(); if (p !== 'granted') throw new Error('denied'); } }
     catch (e) { g('phWhy').textContent = 'Motion access was refused: you can still aim with the right stick. Allow motion in Safari settings and reload to use the gyro.'; }
     start.style.display = 'none'; setTimeout(() => { if (!gyro) msg('No gyro on this device: turn with the right stick.'); }, 1500); };
