@@ -15,8 +15,8 @@ const T = s => +(s / 19.5).toFixed(4);   // seconds -> 0..1 of the take
 window.SHOTS = [
   { id: "1", f: [0, 468], scene: "room", timed: true,
     purpose: "ONE TAKE. Conflict: the Jester goes all in, the King calls, the others fold, the King shows four Kings and reaches for the pot. Resolution: the Jester stops his hand, shows four jokers, rakes it all in and puts the King's crown on his own head",
-    size_angle: "high wide four-shot over the Queen's shoulder, creeping to a medium on the King, one tilt to the felt", move: "one slow creep in, one tilt down and up, one ease out", pov: "objective, over the Queen's shoulder",
-    composition: "all four faces and the felt readable from one side; the King left of centre facing camera, the Jester right in three-quarter; the lamp at the top of frame",
+    size_angle: "high wide down the table over the Jester's shoulder, creeping to a medium on the King, one tilt to the felt", move: "one slow creep in, one tilt down and up, one ease out", pov: "over the Jester's shoulder",
+    composition: "the Jester's hood and shoulder in the lower left foreground, the King centred across the table facing camera, the Queen and the Jack at the edges, the felt and the cards readable, the lamp at the top; the crown ends on the hood in the foreground",
     beats: [
       [0.3, "the Jester shoves all in"],
       [3.6, "the King calls: his chips into the pot"],
@@ -30,11 +30,11 @@ window.SHOTS = [
       [17.4, "he lifts the King's crown and sets it on his own hood (19.0 s)"],
     ],
     cam: [
-      [T(0.0),  [-1.55, 1.62,  0.70], [0.05, 0.95,  0.00], 30],
-      [T(5.5),  [-1.42, 1.56,  0.63], [0.05, 1.00, -0.05], 33],
-      [T(9.8),  [-1.28, 1.48,  0.52], [0.00, 1.15, -0.35], 42],
-      [T(12.8), [-1.24, 1.62,  0.55], [0.00, 0.78,  0.12], 40],
-      [T(15.0), [-1.24, 1.46,  0.52], [0.00, 1.22, -0.55], 46],
-      [T(19.5), [-1.48, 1.52,  0.72], [0.00, 1.20,  0.20], 34],
+      [T(0.0),  [0.38, 1.72,  1.80], [0.00, 1.00, -0.35], 30],
+      [T(5.5),  [0.34, 1.68,  1.66], [0.00, 1.02, -0.40], 33],
+      [T(9.8),  [0.30, 1.62,  1.52], [0.00, 1.20, -0.70], 42],
+      [T(12.8), [0.30, 1.78,  1.50], [0.00, 0.78,  0.05], 36],
+      [T(15.0), [0.30, 1.60,  1.50], [0.00, 1.22, -0.75], 46],
+      [T(19.5), [0.42, 1.70,  1.85], [0.00, 1.25,  0.10], 32],
     ], act: {} },
 ];
