@@ -3,7 +3,7 @@
    Every pose is a pure function of time t in seconds. */
 window.BoardScene=function(){
 const SHOTS=[
- {id:"S010",t0:0,t1:1.5,size:"MS, low over the felt",move:"static",why:"Hook: the Jester shoves all in, eyes on the King, cards at his chest.",cam:{p:[0.34,1.22,-1.4],l:[0,1.0,0.78],f:34}},
+ {id:"S010",t0:0,t1:1.5,size:"MS, low over the felt",move:"static",why:"Hook: the Jester shoves all in, eyes on the King, cards at his chest.",cam:{p:[-0.34,1.22,-1.4],l:[0,1.0,0.78],f:34}},
  {id:"S020",t0:1.5,t1:3,size:"MCU, long lens",move:"static",why:"The King exhales smoke, staring the Jester down. Jester's hood soft in the foreground.",cam:{p:[0.16,1.2,1.55],l:[0,1.3,-0.8],f:20}},
  {id:"S030",t0:3,t1:4.5,size:"MCU, long lens",move:"static",why:"The Queen's eyes slide from the pot to the Jester.",cam:{p:[0.9,1.2,0.75],l:[-0.82,1.3,0],f:20}},
  {id:"S040",t0:4.5,t1:6,size:"MCU, long lens",move:"static",why:"The Jack swallows and glances at the King.",cam:{p:[-0.9,1.2,0.75],l:[0.82,1.3,0],f:20}},
@@ -13,7 +13,7 @@ const SHOTS=[
  {id:"S080",t0:11.5,t1:13,size:"MCU",move:"static",why:"Silence. The Jester flicks his cards toward the King and out of frame, backs only.",cam:{p:[0.1,1.12,-0.55],l:[0,1.12,0.8],f:26}},
  {id:"S090",t0:13,t1:14.5,size:"Insert, top-down",move:"static",why:"Four jokers on the felt; the fourth skids in at 13.3, then all still.",cam:{p:[0,2.05,0.22],l:[0,0.76,0.22],f:24,top:true}},
  {id:"S100",t0:14.5,t1:17,size:"MS, OTS of the Jester",move:"static, locked off",why:"The royals frozen. Only the Jack's jaw drops.",cam:{p:[0.12,1.38,1.55],l:[0,1.05,-0.45],f:32}},
- {id:"S110",t0:17,t1:19.5,size:"MS, low over the felt",move:"static",why:"He rakes the pot and jokers back, fans the cards at his chest: loops to frame one.",cam:{p:[0.34,1.22,-1.4],l:[0,1.0,0.78],f:34}}
+ {id:"S110",t0:17,t1:19.5,size:"MS, low over the felt",move:"static",why:"He rakes the pot and jokers back, fans the cards at his chest: loops to frame one.",cam:{p:[-0.34,1.22,-1.4],l:[0,1.0,0.78],f:34}}
 ];
 const T=19.5;
 const sc=new THREE.Scene();sc.background=new THREE.Color(0x101214);sc.fog=new THREE.Fog(0x101214,4,9);const fill=new THREE.DirectionalLight(0xfff1dd,0.35);fill.position.set(1.5,2.5,2);sc.add(fill);
