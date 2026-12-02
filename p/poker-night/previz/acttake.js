@@ -130,6 +130,8 @@ function room() {
       <div class="act-keys">R record / stop · Enter keep · ← → shot · Esc close</div>
     </div>
     <div class="act-sheet" data-sheet="shots"><div><div class="grab"></div><h3>Choose the shot</h3><div class="shots"></div></div></div>
+    <div class="act-sheet" data-sheet="takes"><div><div class="grab"></div><h3>Takes for this shot</h3><div class="tlist"></div>
+      <div class="act-dim" style="text-align:center;margin-top:8px">The last 10 takes per shot are kept in this browser. ✓ marks the one in the cut.</div></div></div>
     <div class="act-sheet" data-sheet="opts"><div><div class="grab"></div><h3>Settings</h3>
       <div class="act-set">
         <span>Countdown</span><select data-s="count"><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select>
@@ -165,6 +167,11 @@ function room() {
   const mime = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
   const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
 
+  const takeName = i => { const tk = list(), t = tk[i]; if (!t) return ''; return t.keptOff != null ? 'Kept' : String(i + 1 - (tk[0] && tk[0].keptOff != null ? 1 : 0)); };
+  const confirmDel = x => { x.delAsk = (x.delAsk || 0) + 1; if (x.delAsk < 2) { drawTakes(); return false; } return true; };   // tap the bin twice: no pop-up dialog
+  const drawTakes = () => { const tk = list(); q('.tlist').innerHTML = tk.map((t, i) => `<div class="act-row" style="margin:4px 0">
+      <button class="act-shot${i === st.cur ? ' on' : ''}" data-take="${i}" style="flex:1"><b>${t.keptOff != null ? 'Kept' : '#' + takeName(i)}</b><span>${t.dur.toFixed(1)} s${t.ts ? ' · ' + new Date(t.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}<small>${t.keptOff != null ? 'the take in the cut' : t.kept ? 'kept' : (t.free ? 'free length' : 'one clip')}</small></span>${t.kept ? '<em>✓</em>' : ''}</button>
+      ${t.keptOff != null ? '' : `<button class="act-ico" data-a="deltake" data-i="${i}" title="Delete this take" style="background:${t.delAsk ? '#ff3b30' : '#2a2a2d'}">${t.delAsk ? '?' : '🗑'}</button>`}</div>`).join(''); };
   const sheet = name => { for (const x of el.querySelectorAll('.act-sheet')) x.classList.toggle('show', x.dataset.sheet === name); };
   const ui = () => { const s = shot(), sc = window.SCENES[s.scene] || {}, L = s.f[1] - s.f[0], pre = Math.floor((CLIP - L) / 2), tk = list();
     q('.shots').innerHTML = SH.map((x, i) => `<button class="act-shot${i === st.idx ? ' on' : ''}" data-shot="${i}"><b>#${x.id}</b><span>${x.size_angle}<small>${x.purpose.replace(/^S\d+\s*/, '')} · ${((x.f[1] - x.f[0]) / 24).toFixed(1)} s</small></span>${kept[x.id] ? '<em>✓ kept</em>' : ''}</button>`).join('');
@@ -172,7 +179,7 @@ function room() {
     q('.what').textContent = s.purpose.replace(/^S\d+\s*/, ''); q('.blocking').textContent = [sc.blocking && 'Blocking: ' + sc.blocking, sc.mood && 'Mood: ' + sc.mood].filter(Boolean).join(' · ');
     q('.slot').style.left = (pre / CLIP * 100) + '%'; q('.slot').style.width = (L / CLIP * 100) + '%';
     if (!PHONE) { q('.shots2').innerHTML = q('.shots').innerHTML; q('.slot2').style.left = (pre / CLIP * 100) + '%'; q('.slot2').style.width = (L / CLIP * 100) + '%'; const on = q('.shots2 .on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
-    q('.takes').innerHTML = tk.length > 1 ? tk.map((t, i) => `<button class="act-chip${i === st.cur ? ' on' : ''}${t.kept ? ' kept' : ''}" data-take="${i}">${t.keptOff != null ? 'Kept' : i + 1}</button>`).join('') : '';
+    q('.takes').innerHTML = tk.length > 1 && tk.length <= 6 ? tk.map((t, i) => `<button class="act-chip${i === st.cur ? ' on' : ''}${t.kept ? ' kept' : ''}" data-take="${i}">${takeName(i)}</button>`).join('') : '';
     q('.tk').textContent = tk.length; q('.gh').textContent = S.ghost > 0 ? 'Ghost on' : 'Ghost off'; q('[data-a=ghost]').classList.toggle('on', S.ghost > 0);
     const busy = st.phase === 'count' || st.phase === 'rec', has = st.phase === 'review' && tk[st.cur];
     q('.act-dock').classList.toggle('reviewing', !!has); if (has) drawCut();
@@ -181,7 +188,7 @@ function room() {
   const curTake = () => list()[st.cur];
   const drawCut = () => { const t = curTake(); if (!t) return; t.len = Math.max(Math.min(0.5, t.dur), Math.min(t.dur, t.len)); t.a = Math.max(0, Math.min(t.dur - t.len, t.a));
     const w = q('.act-strip .win'); w.style.left = (t.a / t.dur * 100) + '%'; w.style.width = (t.len / t.dur * 100) + '%';
-    q('.cutinfo').textContent = `${t.keptOff != null ? 'Kept take' : 'Take ' + (st.cur + 1)}: keeping ${t.len.toFixed(1)} s from ${t.a.toFixed(1)} s (of ${t.dur.toFixed(1)} s)`; };
+    q('.cutinfo').textContent = `${t.keptOff != null ? 'Kept take' : 'Take ' + takeName(st.cur)}: keeping ${t.len.toFixed(1)} s from ${t.a.toFixed(1)} s (of ${t.dur.toFixed(1)} s)`; };
   { const strip = q('.act-strip'); let drag = null;
     strip.addEventListener('pointerdown', e => { const t = curTake(); if (!t) return; const r = strip.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * t.dur, c = e.target.classList;
       let what = c.contains('l') ? 'l' : c.contains('r') ? 'r' : 'm'; if (!c.contains('win') && what === 'm') { t.a = x - t.len / 2; drawCut(); }
@@ -210,7 +217,7 @@ function room() {
   const showLive = on => { live.style.display = on ? '' : 'none'; takeV.style.display = on ? 'none' : ''; ghost.style.display = on ? '' : 'none'; if (on) takeV.pause(); };
   const review = i => { const t = list()[i]; if (!t) { st.phase = 'idle'; st.cur = -1; showLive(true); return ui(); } st.cur = i; st.phase = 'review'; takeV.src = t.url; takeV.currentTime = 0; takeV.play().catch(() => {}); showLive(false); ui(); };
   const setShot = i => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); st.idx = (i + SH.length) % SH.length; st.phase = 'idle'; st.cur = -1; st.t0 = performance.now(); showLive(true);
-    const tk = list(); if (tk.length) review(tk.length - 1); else { ui(); loadKept(shot().id); } };
+    const tk = list(); if (tk.length) review(tk.length - 1); else ui(); loadKept(shot().id); };
   // a shot's kept take comes back as a take after a reload (Tim, 2 Dec 2026: "the shot said kept but i cant preview it again"):
   // from this browser, or from the project through the board helper
   const durOf = url => new Promise(res => { const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.src = url;
@@ -218,10 +225,24 @@ function room() {
     v.onerror = () => res(0); setTimeout(() => res(0), 5000); });
   const keptBlob = async id => { try { const d = await idb(); const b = await new Promise(r => { const g = d.transaction('takes').objectStore('takes').get(KEY + ':' + id); g.onsuccess = () => r(g.result); g.onerror = () => r(null); }); if (b) return b; } catch (e) {}
     const k = kept[id], file = k && typeof k === 'object' ? k.file : k; if (window.__srvUp && /^render\//.test(file || '')) { try { const r = await fetch(`${window.__SRV}/${file}`); if (r.ok) return r.blob(); } catch (e) {} } return null; };
-  async function loadKept(id) { const k = kept[id]; if (!k || (st.takes[id] || []).some(t => t.keptOff != null)) return;
-    const blob = await keptBlob(id); if (!blob) { if (shot().id === id) msg('This shot has a kept take, but its video is not in this browser' + (window.__srvUp ? '' : ' (start the board helper to load it from the project)') + '.'); return; }
+  // every take is kept in this browser (Tim, 2 Dec 2026: "i cant review other alternative takes?"): the last 10 per shot
+  const MAXT = 10;
+  async function saveAlt(id, t) { try { const d = await idb(), os = d.transaction('alts', 'readwrite').objectStore('alts');
+      os.put({ blob: t.blob, dur: t.dur, free: t.free, audio: t.audio, ts: t.ts }, `${KEY}:${id}:${t.ts}`);
+      const keys = await new Promise(r => { const q2 = d.transaction('alts').objectStore('alts').getAllKeys(); q2.onsuccess = () => r(q2.result); q2.onerror = () => r([]); });
+      const mine = keys.filter(k => String(k).startsWith(`${KEY}:${id}:`)).sort(); if (mine.length > MAXT) { const w = d.transaction('alts', 'readwrite').objectStore('alts'); mine.slice(0, mine.length - MAXT).forEach(k => w.delete(k)); } } catch (e) { console.warn('take not saved', e); } }
+  async function delAlt(id, t) { try { const d = await idb(); d.transaction('alts', 'readwrite').objectStore('alts').delete(`${KEY}:${id}:${t.ts}`); } catch (e) {} }
+  async function loadAlts(id) { try { const d = await idb(); return await new Promise(r => { const out = [], c = d.transaction('alts').objectStore('alts').openCursor();
+      c.onsuccess = () => { const cur = c.result; if (!cur) return r(out); if (String(cur.key).startsWith(`${KEY}:${id}:`)) out.push(cur.value); cur.continue(); }; c.onerror = () => r(out); }); } catch (e) { return []; } }
+  st.loaded = {};
+  async function loadKept(id) { if (st.loaded[id]) return; st.loaded[id] = true; const have = st.takes[id] = st.takes[id] || [];
+    const alts = (await loadAlts(id)).filter(a => !have.some(t => t.ts === a.ts)).sort((x, y) => x.ts - y.ts)
+      .map(a => ({ blob: a.blob, url: URL.createObjectURL(a.blob), kept: false, dur: a.dur, a: 0, len: Math.min(a.dur, CLIP / 24), free: a.free, audio: a.audio, ts: a.ts }));
+    have.splice(0, 0, ...alts);
+    const k = kept[id]; if (!k || have.some(t => t.keptOff != null)) { if (alts.length && st.open && shot().id === id && st.phase === 'idle') review(have.length - 1); return; }
+    const blob = await keptBlob(id); if (!blob) { if (alts.length && st.open && shot().id === id && st.phase === 'idle') review(have.length - 1); if (shot().id === id) msg('This shot has a kept take, but its video is not in this browser' + (window.__srvUp ? '' : ' (start the board helper to load it from the project)') + '.'); return; }
     const url = URL.createObjectURL(blob), dur = Math.max(0.5, await durOf(url)), L = SH.find(x => x.id === id), off = typeof k === 'object' && k.off != null ? k.off : Math.floor((CLIP - (L.f[1] - L.f[0])) / 2) / 24;
-    (st.takes[id] = st.takes[id] || []).unshift({ blob, url, kept: true, dur, a: 0, len: dur, free: false, audio: false, keptOff: off });
+    have.unshift({ blob, url, kept: true, dur, a: 0, len: dur, free: false, audio: false, keptOff: off });
     if (st.open && shot().id === id && st.phase === 'idle') { review(0); msg('Your kept take. Replay it, re-cut it, or record a new one.'); } }
 
   async function startCam() { stopCam(); errEl.style.display = 'none';
@@ -241,7 +262,7 @@ function room() {
   const beginCount = () => { lastSec = 0; went = false; st.phase = 'count'; st.t0 = performance.now() + S.count * 1000; showLive(true); ui(); };
   const beginRec = now => { const out = live.captureStream(30); if (S.mic) st.stream.getAudioTracks().forEach(t => out.addTrack(t));
     const chunks = [], began = performance.now(), r = new MediaRecorder(out, { mimeType: mime, videoBitsPerSecond: PHONE ? 5e6 : 8e6 }); st.rec = r; r.ondataavailable = e => e.data.size && chunks.push(e.data);
-    r.onstop = () => { if (r.drop) return; const blob = new Blob(chunks, { type: mime.split(';')[0] }), tk = list(); const dur = Math.max(0.5, (performance.now() - began) / 1000); tk.push({ blob, url: URL.createObjectURL(blob), kept: false, dur, a: 0, len: Math.min(dur, CLIP / 24), free: !!S.free, audio: !!S.mic }); if (tk.length > 8) URL.revokeObjectURL(tk.shift().url);
+    r.onstop = () => { if (r.drop) return; const blob = new Blob(chunks, { type: mime.split(';')[0] }), tk = list(); const dur = Math.max(0.5, (performance.now() - began) / 1000); const take = { blob, url: URL.createObjectURL(blob), kept: false, dur, a: 0, len: Math.min(dur, CLIP / 24), free: !!S.free, audio: !!S.mic, ts: Date.now() }; tk.push(take); saveAlt(shot().id, take);
       beep(880, 0.1); beep(880, 0.1, 0.16); st.left--; if (st.left > 0 && st.open) beginCount(); else { review(list().length - 1); msg(''); } };
     r.start(); st.phase = 'rec'; st.t0 = now; ui(); };
   const stopRec = drop => { const r = st.rec; st.rec = null; st.left = drop ? 0 : st.left; if (r && r.state !== 'inactive') { r.drop = !!drop; r.stop(); } if (drop) { st.phase = 'idle'; st.t0 = performance.now(); ui(); } };
@@ -275,10 +296,11 @@ function room() {
 
   el.addEventListener('click', e => { const t = e.target.closest('[data-shot],[data-take],[data-a],.act-sheet') || e.target;
     if (t.classList.contains('act-sheet')) { if (e.target === t) sheet(null); return; }
-    if (t.dataset.shot != null) { sheet(null); return setShot(+t.dataset.shot); } if (t.dataset.take != null) return review(+t.dataset.take);
+    if (t.dataset.shot != null) { sheet(null); return setShot(+t.dataset.shot); } if (t.dataset.take != null) { sheet(null); return review(+t.dataset.take); }
     const a = t.dataset.a; if (a === 'close') close(); if (a === 'rec') toggleRec(); if (a === 'keep') keep(false); if (a === 'next') keep(true);
     if (a === 'shots') { ui(); sheet('shots'); } if (a === 'opts') sheet('opts'); if (a === 'brief') t.classList.toggle('open');
-    if (a === 'takes') { const tk = list(); if (tk.length) review(st.cur >= 0 ? st.cur : tk.length - 1); else msg('No takes yet for this shot: tap the red button.'); }
+    if (a === 'takes') { const tk = list(); if (!tk.length) msg('No takes yet for this shot: tap the red button.'); else { drawTakes(); sheet('takes'); } }
+    if (a === 'deltake') { const i = +t.dataset.i, tk = list(), x = tk[i]; if (x && x.keptOff == null && confirmDel(x)) { delAlt(shot().id, x); URL.revokeObjectURL(x.url); tk.splice(i, 1); if (st.cur >= tk.length) st.cur = tk.length - 1; drawTakes(); if (!tk.length) { sheet(null); review(-1); } else if (st.phase === 'review') review(Math.max(0, st.cur)); } }
     if (a === 'ghost') { S.ghost = S.ghost > 0 ? 0 : (S.lastGhost || 0.3); if (S.ghost) S.lastGhost = S.ghost; saveS(); const r = el.querySelector('[data-s=ghost]'); if (r) r.value = S.ghost; ui(); }
     if (a === 'flip') { if (PHONE) S.facing = S.facing === 'user' ? 'environment' : 'user'; else { const c = st.cams || [], i = c.findIndex(d => d.deviceId === S.camId); S.camId = c.length ? c[(i + 1) % c.length].deviceId : ''; } saveS(); startCam(); }
     const ct = curTake(); if (ct && a === 'fit') { ct.len = Math.min(ct.dur, CLIP / 24); drawCut(); } if (ct && a === 'all') { ct.a = 0; ct.len = ct.dur; drawCut(); } });
@@ -305,7 +327,7 @@ function room() {
     if (cam.videoWidth) { const vw = cam.videoWidth, vh = cam.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;   // centre crop to 9:16
       lctx.save(); if (S.mirror && st.front !== false) { lctx.translate(W, 0); lctx.scale(-1, 1); } lctx.drawImage(cam, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H); lctx.restore(); }
     badge.classList.toggle('rec', st.phase === 'rec'); q('.act-vf').classList.toggle('rec', st.phase === 'rec');
-    badge.textContent = st.phase === 'rec' && S.free ? `${(k / 24).toFixed(1)} s` : st.phase === 'rec' ? `${(n / 24).toFixed(1)} / 4.0 s${S.burst > 1 ? `  ·  ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? (curTake() && curTake().keptOff != null ? 'Kept take' : `Take ${st.cur + 1}`) : st.phase === 'count' ? 'Get ready' : 'Rehearsing';
+    badge.textContent = st.phase === 'rec' && S.free ? `${(k / 24).toFixed(1)} s` : st.phase === 'rec' ? `${(n / 24).toFixed(1)} / 4.0 s${S.burst > 1 ? `  ·  ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? (curTake() && curTake().keptOff != null ? 'Kept take' : `Take ${takeName(st.cur)}`) : st.phase === 'count' ? 'Get ready' : 'Rehearsing';
     st.raf = requestAnimationFrame(tick); };
 
   const open = async () => { if (!mime) return alert('This browser cannot record video. Use Chrome.'); window.__stopPlay && window.__stopPlay(); window.__actOpen = st.open = true; el.classList.add('show');
@@ -317,7 +339,7 @@ function room() {
     window.__seek && window.__seek(shot().f[0]); };
   // ---------- "my takes" view (Tim, 2 Dec 2026): kept takes are stored in this browser and cut into the board's timeline on their shots ----------
   const viewSel = document.getElementById('recmode'), vids = {}; let frameWrap = null, tag = null, keptNow = false;
-  const idb = () => new Promise((res, rej) => { const r = indexedDB.open('previz-act', 1); r.onupgradeneeded = () => r.result.createObjectStore('takes'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const idb = () => new Promise((res, rej) => { const r = indexedDB.open('previz-act', 2); r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('takes')) d.createObjectStore('takes'); if (!d.objectStoreNames.contains('alts')) d.createObjectStore('alts'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   const addVid = (id, blob) => { let v = vids[id]; if (!v) { v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
       v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;border-radius:6px'; frameWrap.insertBefore(v, frameWrap.children[1] || null); vids[id] = v; }
     if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob); };
