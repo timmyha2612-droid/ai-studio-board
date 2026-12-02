@@ -91,6 +91,15 @@
 })();
 </script>
 <script>const _v = Date.now(); document.write(`<script src="shots.js?${_v}"><\/script><script src="flow.js?${_v}"><\/script>`);</script>
+<script>
+// Shot durations (Tim, 2 Dec 2026: "on the list if i can adjust the duration of the shot"). Each shot's length can be changed in the
+// shot list; later shots ripple. Lengths are kept in this browser (localStorage "<key>-durations", frames per shot id) and applied
+// here, before the board reads the shots. A shot is 0.25 to 4 s (the board clip around each shot is 4 s).
+(() => { const SH = window.SHOTS, KEY = (window.PROJECT || {}).key || 'previz';
+  window.__SHOTS_SRC_F = SH.map(s => s.f.slice());   // the timing as written in shots.js (the editor's reset check uses this)
+  const D = JSON.parse(localStorage.getItem(KEY + '-durations') || '{}'); if (!Object.keys(D).length) return;
+  let t = SH[0].f[0]; for (const s of SH) { const L = Math.max(6, Math.min(96, D[s.id] || (s.f[1] - s.f[0]))); s.f = [t, t + L]; t += L; } })();
+</script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -127,7 +136,22 @@ const viewSel = document.getElementById('recmode'); viewSel.value = localStorage
 window.__viewClay = () => viewSel.value === 'clay';
 const bar = document.getElementById('bar'); const colors = Object.fromEntries(Object.entries(window.SCENES).map(([k, v]) => [k, v.color || '#3a3a44']));
 SH.forEach((s, i) => { const d = document.createElement('div'); d.className = 'blk'; d.style.left = (s.f[0] / END * 100) + '%'; d.style.width = ((s.f[1] - s.f[0]) / END * 100) + '%'; d.style.background = colors[s.scene]; d.textContent = s.id; bar.appendChild(d); });
-const list = document.getElementById('list'); SH.forEach(s => { const d = document.createElement('div'); d.textContent = `#${s.id}  ${s.size_angle}  ·  ${s.purpose}`; d.onclick = () => { frame = s.f[0]; draw(); }; list.appendChild(d); s.el = d; });
+const DKEY = KEY + '-durations', durs = JSON.parse(localStorage.getItem(DKEY) || '{}');
+const setDur = (id, sec) => { const L = Math.round(Math.max(0.25, Math.min(4, sec)) * 24); const src = window.__SHOTS_SRC_F[SH.findIndex(x => x.id === id)];
+  if (L === src[1] - src[0]) delete durs[id]; else durs[id] = L; localStorage.setItem(DKEY, JSON.stringify(durs)); location.reload(); };
+window.__setDur = setDur; window.__resetDurs = () => { localStorage.removeItem(DKEY); location.reload(); };
+{ const n = document.getElementById('pnote'), edited = Object.keys(durs).length, srcT = window.__SHOTS_SRC_F.at(-1)[1] - window.__SHOTS_SRC_F[0][0];
+  const x = document.createElement('div'); x.style.cssText = 'margin-top:6px;display:flex;gap:8px;align-items:center';
+  x.innerHTML = `<span>Total <b style="color:#e8e6e3">${((END - SH[0].f[0]) / 24).toFixed(2)} s</b>${edited ? ` (was ${(srcT / 24).toFixed(2)} s in the shot file)` : ''}. Change a shot's length in its box (seconds, 0.25 to 4); later shots move.</span>` +
+    (edited ? `<button onclick="__resetDurs()" style="font-size:12px;padding:1px 8px">Reset lengths</button>` : '');
+  n.appendChild(x); }
+const list = document.getElementById('list'); SH.forEach(s => { const d = document.createElement('div'); d.style.cssText = 'display:flex;gap:8px;align-items:center';
+  const L = s.f[1] - s.f[0], changed = durs[s.id] != null;
+  d.innerHTML = `<input type="number" min="0.25" max="4" step="0.25" value="${+(L / 24).toFixed(2)}" title="Shot length in seconds (${L} frames)${changed ? ', changed here' : ''}" style="width:58px;background:#2b2b2f;color:${changed ? '#ffcf6b' : '#e8e6e3'};border:1px solid #3a3a3f;border-radius:3px;font:12px system-ui;padding:1px 4px"><span>s</span><span style="flex:1"></span>`;
+  d.querySelector('span:last-child').textContent = `#${s.id}  ${s.size_angle}  ·  ${s.purpose}`;
+  const inp = d.querySelector('input'); inp.onclick = e => e.stopPropagation(); inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); };
+  inp.onchange = () => { const v = parseFloat(inp.value); if (v > 0 && Math.abs(v * 24 - L) >= 1) setDur(s.id, v); };
+  d.onclick = () => { frame = s.f[0]; draw(); }; list.appendChild(d); s.el = d; });
 const lerp = (a, b, t) => a + (b - a) * t;
 // Velocity-controlled timing (Tim, 30 Nov): a shot leaves at the speed the next one enters. herm(t, a, b) runs 0 to 1 with
 // start speed a and end speed b, both as multiples of the shot's average speed (0 = from or to rest, 1 = steady).
@@ -274,7 +298,7 @@ draw();
   const qs = new URLSearchParams(location.search); if (!qs.has('edit')) return;
   const [coreMod, studioMod] = await Promise.all([import('./vendor/theatre/core.mjs'), import('./vendor/theatre/studio.mjs')]);
   const core = coreMod.getProject ? coreMod : (coreMod.default && coreMod.default.getProject ? coreMod.default : coreMod.default.default);
-  const STATE_V = '5-' + [...JSON.stringify(SH.map(s => [s.id, s.f, s.cam]))].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);   // a new shots.js (cameras or timing) starts the editor fresh from it
+  const STATE_V = '5-' + [...JSON.stringify(SH.map((s, i) => [s.id, window.__SHOTS_SRC_F[i], s.cam]))].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);   // a new shots.js (cameras or timing) starts the editor fresh from it
   if (localStorage.getItem((KEY+'-theatre-v')) !== STATE_V) { Object.keys(localStorage).filter(k => /^theatre/.test(k)).forEach(k => localStorage.removeItem(k)); localStorage.setItem((KEY+'-theatre-v'), STATE_V); }
   const sm = studioMod.default || studioMod, studio = sm.initialize ? sm : sm.default; studio.initialize();
   // start every shot with its own camera move from shots.js as keyframes on a 4 s timeline, so the full editor (timeline at the bottom)
