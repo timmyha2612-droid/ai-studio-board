@@ -12,7 +12,7 @@ const F = [0, 36, 72, 108, 144, 204, 240, 276, 312, 348, 408, 468];
 const S = n => [F[n - 1], F[n]];
 window.SHOTS = [
   { id: "1", f: S(1), scene: "room", purpose: "S010 Hook: the Jester shoves all in, eyes on the King, cards at his chest", size_angle: "MS, low over the felt", move: "locked", pov: "OTS of the King", composition: "Jester centred, chip stacks in the lower third, lamp pool above",
-    cam: [[0, [0.18, 1.02, -1.05], [0, 0.98, 0.78], 58], [1, [0.18, 1.02, -1.05], [0, 0.98, 0.78], 58]], act: {} },
+    cam: [[0, [0.34, 1.22, -1.4], [0, 1.0, 0.78], 58], [1, [0.34, 1.22, -1.4], [0, 1.0, 0.78], 58]], act: {} },
   { id: "2", f: S(2), scene: "room", purpose: "S020 The King exhales cigar smoke, staring the Jester down", size_angle: "MCU, long lens", move: "locked", pov: "OTS of the Jester", composition: "King centred, the Jester's hood a soft dark shoulder in the foreground",
     cam: [[0, [0.16, 1.2, 1.55], [0, 1.3, -0.8], 102], [1, [0.16, 1.2, 1.55], [0, 1.3, -0.8], 102]], act: {} },
   { id: "3", f: S(3), scene: "room", purpose: "S030 The Queen's eyes slide from the pot to the Jester", size_angle: "MCU, long lens", move: "locked", pov: "objective", composition: "Queen centred, soft table edge in the foreground",
@@ -32,5 +32,5 @@ window.SHOTS = [
   { id: "10", f: S(10), scene: "room", purpose: "S100 The royals frozen. Only the Jack's jaw drops", size_angle: "MS, OTS of the Jester", move: "locked", pov: "OTS of the Jester", composition: "King top centre, Queen left, Jack right, the jokers on the felt",
     cam: [[0, [0.12, 1.38, 1.55], [0, 1.05, -0.45], 63], [1, [0.12, 1.38, 1.55], [0, 1.05, -0.45], 63]], act: {} },
   { id: "11", f: S(11), scene: "room", purpose: "S110 He rakes the pot and the jokers back and fans the cards at his chest: loops to frame one", size_angle: "MS, low over the felt", move: "locked", pov: "OTS of the King", composition: "same as S010",
-    cam: [[0, [0.18, 1.02, -1.05], [0, 0.98, 0.78], 58], [1, [0.18, 1.02, -1.05], [0, 0.98, 0.78], 58]], act: {} },
+    cam: [[0, [0.34, 1.22, -1.4], [0, 1.0, 0.78], 58], [1, [0.34, 1.22, -1.4], [0, 1.0, 0.78], 58]], act: {} },
 ];
