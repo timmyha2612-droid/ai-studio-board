@@ -4,24 +4,24 @@
 window.BoardScene=function(){
 const SHOTS=[
  {id:"S010",t0:0,t1:1.5,size:"MS, low over the felt",move:"static",why:"Hook: the Jester shoves all in, eyes on the King, cards at his chest.",cam:{p:[0.18,1.02,-1.05],l:[0,0.98,0.78],f:34}},
- {id:"S020",t0:1.5,t1:3,size:"MCU, long lens",move:"static",why:"The King exhales smoke, staring the Jester down. Jester's hood soft in the foreground.",cam:{p:[0.16,1.2,1.55],l:[0,1.24,-0.8],f:16}},
- {id:"S030",t0:3,t1:4.5,size:"MCU, long lens",move:"static",why:"The Queen's eyes slide from the pot to the Jester.",cam:{p:[0.9,1.2,0.75],l:[-0.82,1.24,0],f:16}},
- {id:"S040",t0:4.5,t1:6,size:"MCU, long lens",move:"static",why:"The Jack swallows and glances at the King.",cam:{p:[-0.9,1.2,0.75],l:[0.82,1.24,0],f:16}},
+ {id:"S020",t0:1.5,t1:3,size:"MCU, long lens",move:"static",why:"The King exhales smoke, staring the Jester down. Jester's hood soft in the foreground.",cam:{p:[0.16,1.2,1.55],l:[0,1.3,-0.8],f:20}},
+ {id:"S030",t0:3,t1:4.5,size:"MCU, long lens",move:"static",why:"The Queen's eyes slide from the pot to the Jester.",cam:{p:[0.9,1.2,0.75],l:[-0.82,1.3,0],f:20}},
+ {id:"S040",t0:4.5,t1:6,size:"MCU, long lens",move:"static",why:"The Jack swallows and glances at the King.",cam:{p:[-0.9,1.2,0.75],l:[0.82,1.3,0],f:20}},
  {id:"S050",t0:6,t1:8.5,size:"MS to MCU",move:"slow push-in",why:"The only push-in: the Jester, dead still, blinks once.",cam:{p:[0.15,1.08,-1.15],l:[0,1.05,0.8],f:30},cam2:{p:[0.1,1.12,-0.55],l:[0,1.12,0.8],f:26}},
  {id:"S060",t0:8.5,t1:10,size:"Insert, top-down",move:"static",why:"The King's four Kings land in a fan and lie still.",cam:{p:[0,2.05,-0.22],l:[0,0.76,-0.22],f:24,top:true}},
- {id:"S070",t0:10,t1:11.5,size:"MCU, long lens",move:"static",why:"The King sits back, smirking. Sound cuts out at 11.0.",cam:{p:[0.16,1.2,1.55],l:[0,1.24,-0.86],f:16}},
+ {id:"S070",t0:10,t1:11.5,size:"MCU, long lens",move:"static",why:"The King sits back, smirking. Sound cuts out at 11.0.",cam:{p:[0.16,1.2,1.55],l:[0,1.3,-0.86],f:20}},
  {id:"S080",t0:11.5,t1:13,size:"MCU",move:"static",why:"Silence. The Jester flicks his cards toward the King and out of frame, backs only.",cam:{p:[0.1,1.12,-0.55],l:[0,1.12,0.8],f:26}},
  {id:"S090",t0:13,t1:14.5,size:"Insert, top-down",move:"static",why:"Four jokers on the felt; the fourth skids in at 13.3, then all still.",cam:{p:[0,2.05,0.22],l:[0,0.76,0.22],f:24,top:true}},
  {id:"S100",t0:14.5,t1:17,size:"MS, OTS of the Jester",move:"static, locked off",why:"The royals frozen. Only the Jack's jaw drops.",cam:{p:[0.12,1.38,1.55],l:[0,1.05,-0.45],f:32}},
  {id:"S110",t0:17,t1:19.5,size:"MS, low over the felt",move:"static",why:"He rakes the pot and jokers back, fans the cards at his chest: loops to frame one.",cam:{p:[0.18,1.02,-1.05],l:[0,0.98,0.78],f:34}}
 ];
 const T=19.5;
-const sc=new THREE.Scene();sc.background=new THREE.Color(0x07080a);sc.fog=new THREE.Fog(0x07080a,3.5,7);
+const sc=new THREE.Scene();sc.background=new THREE.Color(0x101214);sc.fog=new THREE.Fog(0x101214,4,9);const fill=new THREE.DirectionalLight(0xfff1dd,0.35);fill.position.set(1.5,2.5,2);sc.add(fill);
 const mats=[];const M=(c,o={})=>{const m=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8},o));m.userData.c=c;mats.push(m);return m};
 const box=(w,h,d,m)=>{const g=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);g.castShadow=g.receiveShadow=true;return g};
 const cyl=(rt,rb,h,m,s=20)=>{const g=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,s),m);g.castShadow=g.receiveShadow=true;return g};
 // room
-sc.add(new THREE.HemisphereLight(0x9fb3a8,0x0a0a0a,0.25));
+sc.add(new THREE.HemisphereLight(0xc9d6ce,0x2a2622,0.75));
 const floor=box(8,0.02,8,M(0x2a2420));floor.position.y=-0.01;sc.add(floor);
 const wall=box(8,4,0.1,M(0x1a1714));wall.position.set(0,2,-2.6);sc.add(wall);
 const wall2=wall.clone();wall2.position.z=2.6;sc.add(wall2);
@@ -33,7 +33,7 @@ const leg=cyl(0.06,0.08,0.72,M(0x2b1d14));leg.position.y=0.36;sc.add(leg);
 // lamp
 const shade=cyl(0.08,0.32,0.22,M(0x2c2a26,{side:THREE.DoubleSide}),24);shade.position.set(0,1.78,0);sc.add(shade);
 const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.05,12,12),new THREE.MeshBasicMaterial({color:0xffd08a}));bulb.position.set(0,1.68,0);sc.add(bulb);
-const spot=new THREE.SpotLight(0xffb866,3.2,5,0.85,0.55,1.4);spot.position.set(0,1.7,0);spot.target.position.set(0,0.7,0);spot.castShadow=true;spot.shadow.mapSize.set(1024,1024);sc.add(spot,spot.target);
+const spot=new THREE.SpotLight(0xffc27a,5.5,6,0.95,0.5,1);spot.position.set(0,1.7,0);spot.target.position.set(0,0.7,0);spot.castShadow=true;spot.shadow.mapSize.set(1024,1024);sc.add(spot,spot.target);
 const bounce=new THREE.PointLight(0x5fae7d,0.35,1.6);bounce.position.set(0,0.85,0);sc.add(bounce);
 // ashtray and glasses
 const ash=cyl(0.07,0.06,0.03,M(0x9aa3a8,{roughness:.2,metalness:.2}));ash.position.set(0.42,0.775,-0.38);sc.add(ash);
