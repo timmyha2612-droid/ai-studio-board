@@ -18,70 +18,103 @@ function room() {
   const DEF = { count: 3, burst: 1, ghost: 0.3, mirror: true, mic: false, sfx: true, free: true, facing: 'user', camId: '' };
   const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY + '-act-settings') || '{}')); const saveS = () => localStorage.setItem(KEY + '-act-settings', JSON.stringify(S));
   const kept = JSON.parse(localStorage.getItem(KEY + '-act-kept') || '{}'); const saveKept = () => localStorage.setItem(KEY + '-act-kept', JSON.stringify(kept));
+  // Layout v2 (Tim, 2 Dec 2026: "redesign the current uxui and improve it for more convenient and intuitive"): a camera app.
+  // The 9:16 frame on top with nothing covering it, the board as a small picture-in-picture inside it, the shot picker in the top bar,
+  // one big record button, and only the buttons that make sense right now (record, or the cut and Keep after a take).
   const css = $('style'); css.textContent = `
-    .act { position:fixed; inset:0; z-index:100000; background:#0e0e10; color:#e8e6e3; font:13px/1.45 -apple-system, system-ui, sans-serif; display:none; grid-template-columns:auto auto minmax(260px, 1fr); gap:18px; padding:18px; align-items:start; }
-    .act.show { display:grid; }
-    .act-cam { position:relative; height:calc(100vh - 36px); aspect-ratio:9 / 16; background:#000; border-radius:8px; overflow:hidden; }
-    .act-cam canvas, .act-cam video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-    .act-cam .ghost { pointer-events:none; mix-blend-mode:screen; }
-    .act-cam .badge { position:absolute; left:10px; top:10px; padding:2px 8px; border-radius:3px; font-weight:600; background:#0009; }
-    .act-cam .badge.rec { background:#d84b3c; }
-    .act-cam.rec { box-shadow:0 0 0 5px #d84b3c; } .act-cam.rec .badge::before { content:'● '; animation:actblink 1s steps(2) infinite; } @keyframes actblink { 50% { opacity:0; } }
-    .act-cam .count { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font:700 140px system-ui; text-shadow:0 2px 16px #000; }
-    .act-cam .err { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:24px; color:#cfcdca; }
-    .act-board { width:calc((100vh - 36px) * 0.5 * 0.5625); }
-    .act-board canvas { width:100%; aspect-ratio:9 / 16; border-radius:6px; background:#000; display:block; }
-    .act-time { position:relative; height:10px; background:#1b1b1d; border-radius:5px; margin-top:8px; overflow:hidden; }
-    .act-time .slot { position:absolute; top:0; bottom:0; background:#d84b3c66; } .act-time .head { position:absolute; top:0; bottom:0; width:2px; background:#fff; }
-    .act-side { display:flex; flex-direction:column; gap:12px; min-width:0; max-height:calc(100vh - 36px); overflow:auto; }
-    .act-side h2 { font-size:16px; margin:0; } .act-dim { color:#8b8a88; font-size:12px; }
-    .act-card { border-left:3px solid #d84b3c; background:#232326; border-radius:4px; padding:8px 10px; }
-    .act-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-    .act-b { background:#2b2b2f; color:#e8e6e3; border:1px solid #3a3a3f; border-radius:5px; padding:6px 12px; cursor:pointer; font:inherit; }
-    .act-b.on { background:#d84b3c; border-color:#d84b3c; color:#fff; } .act-b:disabled { opacity:.4; cursor:default; }
-    .act-chip { padding:3px 9px; border-radius:12px; background:#2b2b2f; border:1px solid #3a3a3f; cursor:pointer; color:#e8e6e3; font:inherit; }
-    .act-chip.on { background:#e8e6e3; color:#111; } .act-chip.kept::after { content:' ✓'; color:#6fdc8c; }
-    .act-strip { position:relative; height:40px; background:#1b1b1d; border-radius:6px; touch-action:none; overflow:hidden; user-select:none; }
-    .act-strip .win { position:absolute; top:0; bottom:0; background:#d84b3c33; border:2px solid #d84b3c; border-radius:6px; cursor:grab; box-sizing:border-box; }
-    .act-strip .h { position:absolute; top:0; bottom:0; width:16px; background:#d84b3c; cursor:ew-resize; } .act-strip .h.l { left:-2px; } .act-strip .h.r { right:-2px; }
+    .act { position:fixed; inset:0; z-index:100000; background:#000; color:#f2f0ed; font:14px/1.4 -apple-system, system-ui, sans-serif; display:none;
+      flex-direction:column; align-items:center; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+    .act.show { display:flex; }
+    .act button { font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+    .act-vf { position:relative; flex:none; aspect-ratio:9 / 16; width:min(100vw, calc((100dvh - var(--dock, 190px) - env(safe-area-inset-top)) * 0.5625)); margin-top:env(safe-area-inset-top);
+      background:#111; overflow:hidden; border-radius:12px; transition:box-shadow .15s; }
+    .act-vf canvas.live, .act-vf video.take, .act-vf canvas.ghost { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    .act-vf .ghost { pointer-events:none; mix-blend-mode:screen; }
+    .act-vf.rec { box-shadow:inset 0 0 0 4px #ff3b30; }
+    .act-top { position:absolute; left:0; right:0; top:0; display:flex; align-items:center; gap:8px; padding:10px; background:linear-gradient(#000a, #0000); z-index:3; }
+    .act-ico { width:38px; height:38px; flex:none; border-radius:50%; border:0; background:#0007; display:grid; place-items:center; font-size:18px; line-height:1; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+    .act-pill { flex:1; min-width:0; border:0; background:#0007; border-radius:19px; height:38px; padding:0 14px; display:flex; align-items:center; gap:6px; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+    .act-pill b { flex:none; } .act-pill span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:.85; } .act-pill i { margin-left:auto; font-style:normal; opacity:.7; }
+    .act-pip { position:absolute; right:10px; top:58px; width:27%; z-index:2; border-radius:8px; overflow:hidden; box-shadow:0 2px 10px #0008; background:#000; }
+    .act-pip canvas { display:block; width:100%; aspect-ratio:9 / 16; }
+    .act-time { position:relative; height:4px; background:#fff3; } .act-time .slot { position:absolute; top:0; bottom:0; background:#ff3b30; } .act-time .head { position:absolute; top:-3px; bottom:-3px; width:2px; background:#fff; }
+    .act-state { position:absolute; left:10px; top:58px; z-index:2; padding:4px 10px; border-radius:12px; background:#0008; font-weight:600; font-size:13px; }
+    .act-state.rec { background:#ff3b30; } .act-state.rec::before { content:'● '; animation:actblink 1s steps(2) infinite; } @keyframes actblink { 50% { opacity:.2; } }
+    .act-count { position:absolute; inset:0; z-index:4; display:none; align-items:center; justify-content:center; font:700 120px system-ui; text-shadow:0 4px 24px #000a; pointer-events:none; }
+    .act-err { position:absolute; inset:0; z-index:4; display:none; align-items:center; justify-content:center; text-align:center; padding:30px; background:#111; color:#ccc; }
+    .act-dock { flex:1; width:min(100vw, 560px); display:flex; flex-direction:column; justify-content:center; gap:10px; padding:10px 16px max(12px, env(safe-area-inset-bottom)); min-height:var(--dock, 190px); }
+    .act-brief { text-align:center; font-size:13px; color:#cfcdca; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+    .act-brief.open { white-space:normal; } .act-brief small { display:block; color:#8b8a88; margin-top:4px; }
+    .act-ctrl { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; }
+    .act-side-b { justify-self:center; border:0; background:none; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:11px; color:#cfcdca; }
+    .act-side-b .act-ico { background:#2a2a2d; }
+    .act-side-b.on .act-ico { background:#f2f0ed; color:#111; }
+    .act-rec { width:78px; height:78px; border-radius:50%; border:4px solid #fff; background:none; padding:5px; }
+    .act-rec::after { content:''; display:block; width:100%; height:100%; border-radius:50%; background:#ff3b30; transition:all .2s; }
+    .act-rec.on::after { width:44%; height:44%; margin:28%; border-radius:6px; }
+    .act-review { display:none; flex-direction:column; gap:10px; }
+    .act-dock.reviewing .act-review { display:flex; } .act-dock.reviewing .act-ctrl, .act-dock.reviewing .act-brief { display:none; }
+    .act-strip { position:relative; height:48px; background:#1c1c1f; border-radius:10px; touch-action:none; overflow:hidden; }
+    .act-strip .win { position:absolute; top:0; bottom:0; background:#ffd60a22; border:3px solid #ffd60a; border-radius:10px; box-sizing:border-box; cursor:grab; }
+    .act-strip .h { position:absolute; top:-3px; bottom:-3px; width:20px; background:#ffd60a; cursor:ew-resize; } .act-strip .h.l { left:-3px; border-radius:10px 0 0 10px; } .act-strip .h.r { right:-3px; border-radius:0 10px 10px 0; }
+    .act-strip .h::after { content:''; position:absolute; left:8px; top:15px; bottom:15px; width:3px; border-radius:2px; background:#0008; }
     .act-strip .ph { position:absolute; top:0; bottom:0; width:2px; background:#fff; pointer-events:none; }
-    body.phone .act.show { display:block; padding:0; }
-    body.phone .act-cam { position:fixed; inset:0; height:auto; width:auto; aspect-ratio:auto; border-radius:0; }
-    body.phone .act-cam canvas, body.phone .act-cam video { object-fit:contain; }
-    body.phone .act-board { position:fixed; z-index:3; top:max(10px, env(safe-area-inset-top)); right:10px; width:24vw; } body.phone .act-board .act-dim { display:none; }
-    body.phone .act-side { position:fixed; z-index:4; left:0; right:0; bottom:0; max-height:46vh; background:#0e0e10e8; padding:12px; padding-bottom:max(12px, env(safe-area-inset-bottom)); border-radius:12px 12px 0 0; gap:10px; }
-    body.phone .act-b { padding:9px 13px; font-size:14px; } body.phone .act-chip { padding:6px 11px; }
-    body.phone .act-strip { height:52px; } body.phone .act-strip .h { width:24px; }
-    body.phone .act-cam .count { font-size:110px; }
-    .act-set { display:grid; grid-template-columns:auto 1fr; gap:8px 12px; align-items:center; }
-    .act-set select, .act-set input[type=range] { justify-self:start; }
+    .act-row { display:flex; gap:8px; align-items:center; } .act-row .sp { flex:1; }
+    .act-dim { color:#8b8a88; font-size:12px; }
+    .act-chip { padding:5px 11px; border-radius:14px; background:#2a2a2d; border:0; font-size:13px; }
+    .act-chip.on { background:#f2f0ed; color:#111; } .act-chip.kept::after { content:' ✓'; color:#34c759; } .act-chip.on.kept::after { color:#1a7f37; }
+    .act-b { flex:1; height:46px; border-radius:12px; border:0; background:#2a2a2d; font-weight:600; font-size:15px; }
+    .act-b.go { background:#ffd60a; color:#111; } .act-b:disabled { opacity:.4; }
+    .act-msg { text-align:center; font-size:12px; color:#8b8a88; min-height:16px; }
+    .act-keys { text-align:center; font-size:11px; color:#5f5e5c; }
+    body.phone .act-keys { display:none; }
+    .act-sheet { position:fixed; inset:0; z-index:5; background:#0008; display:none; align-items:flex-end; justify-content:center; }
+    .act-sheet.show { display:flex; }
+    .act-sheet > div { width:min(100vw, 560px); max-height:75dvh; overflow:auto; background:#1c1c1f; border-radius:16px 16px 0 0; padding:8px 16px max(16px, env(safe-area-inset-bottom)); }
+    .act-sheet h3 { margin:10px 0 8px; font-size:16px; text-align:center; }
+    .act-sheet .grab { width:40px; height:5px; border-radius:3px; background:#555; margin:4px auto 6px; }
+    .act-shot { display:flex; gap:10px; width:100%; text-align:left; padding:10px; border:0; border-radius:10px; background:none; align-items:flex-start; }
+    .act-shot.on { background:#2a2a2d; } .act-shot b { flex:none; width:34px; } .act-shot span { flex:1; } .act-shot small { display:block; color:#8b8a88; }
+    .act-shot em { font-style:normal; color:#34c759; flex:none; }
+    .act-set { display:grid; grid-template-columns:1fr auto; gap:14px 12px; align-items:center; padding:6px 2px 10px; }
+    .act-set select { background:#2a2a2d; color:#f2f0ed; border:0; border-radius:8px; padding:6px 8px; font:inherit; }
+    .act-set input[type=checkbox] { width:22px; height:22px; accent-color:#ffd60a; } .act-set input[type=range] { accent-color:#ffd60a; }
   `; document.head.appendChild(css);
 
   const el = $('div', 'act'); el.innerHTML = `
-    <div class="act-cam"><canvas class="live" width="${W}" height="${H}"></canvas><video class="take" playsinline muted style="display:none"></video><canvas class="ghost" width="270" height="480"></canvas>
-      <div class="badge"></div><div class="count"></div><div class="err"></div></div>
-    <div class="act-board"><canvas class="copy" width="270" height="480"></canvas><div class="act-time"><div class="slot"></div><div class="head"></div></div>
-      <div class="act-dim" style="margin-top:6px">The board clip for this shot (4 s). The red part is what the cut uses: land the key moment there.</div></div>
-    <div class="act-side">
-      <div class="act-row"><h2>Act the shot</h2><span style="flex:1"></span><button class="act-b" data-a="flip" style="display:none">Flip camera</button><button class="act-b" data-a="opts">Settings</button><button class="act-b" data-a="close">${PHONE ? 'Close' : 'Close (Esc)'}</button></div>
-      <div class="act-row shots"></div>
-      <div class="act-card"><b class="ttl"></b><div class="what" style="margin-top:4px"></div><div class="act-dim blocking" style="margin-top:6px"></div></div>
-      <div class="act-row"><button class="act-b on" data-a="rec">Record (R)</button><button class="act-b" data-a="keep" disabled>Keep this take (Enter)</button><button class="act-b" data-a="next" disabled>Keep and next shot</button></div>
-      <div class="act-row takes"></div>
-      <div class="cut" style="display:none"><div class="act-strip"><div class="win"><div class="h l"></div><div class="h r"></div></div><div class="ph"></div></div>
-        <div class="act-row" style="margin-top:6px"><span class="act-dim cutinfo"></span><span style="flex:1"></span><button class="act-chip" data-a="fit">4 s</button><button class="act-chip" data-a="all">All</button></div></div>
-      <div class="msg act-dim"></div>
+    <div class="act-vf"><canvas class="live" width="${W}" height="${H}"></canvas><video class="take" playsinline muted style="display:none"></video><canvas class="ghost" width="270" height="480"></canvas>
+      <div class="act-top"><button class="act-ico" data-a="close" title="Close (Esc)">✕</button>
+        <button class="act-pill" data-a="shots" title="Choose the shot (left / right arrows)"><b class="ttl"></b><span class="sub"></span><i>▾</i></button>
+        <button class="act-ico" data-a="flip" title="Switch camera" style="display:none">⟲</button><button class="act-ico" data-a="opts" title="Settings">⚙</button></div>
+      <div class="act-pip" title="The board for this shot. The red part of the bar is what the cut uses"><canvas class="copy" width="270" height="480"></canvas><div class="act-time"><div class="slot"></div><div class="head"></div></div></div>
+      <div class="act-state badge"></div><div class="act-count count"></div><div class="act-err err"></div></div>
+    <div class="act-dock">
+      <div class="act-brief" data-a="brief"><span class="what"></span><small class="blocking"></small></div>
+      <div class="act-ctrl">
+        <button class="act-side-b" data-a="takes" title="Your takes for this shot"><span class="act-ico tk">0</span><span>Takes</span></button>
+        <button class="act-rec" data-a="rec" title="Record / stop (R)"></button>
+        <button class="act-side-b" data-a="ghost" title="Show the board over you"><span class="act-ico">◐</span><span class="gh">Ghost</span></button>
+      </div>
+      <div class="act-review">
+        <div class="act-row"><span class="act-dim cutinfo"></span><span class="sp"></span><span class="takes act-row"></span></div>
+        <div class="act-strip"><div class="win"><div class="h l"></div><div class="h r"></div></div><div class="ph"></div></div>
+        <div class="act-row"><button class="act-chip" data-a="fit">Fit 4 s</button><button class="act-chip" data-a="all">Whole take</button><span class="sp"></span><span class="act-dim">Drag the yellow box to choose the cut</span></div>
+        <div class="act-row"><button class="act-b" data-a="rec">↺ Retake</button><button class="act-b go" data-a="keep">✓ Keep</button><button class="act-b" data-a="next">Keep, next →</button></div>
+      </div>
+      <div class="act-msg msg"></div>
+      <div class="act-keys">R record / stop · Enter keep · ← → shot · Esc close</div>
+    </div>
+    <div class="act-sheet" data-sheet="shots"><div><div class="grab"></div><h3>Choose the shot</h3><div class="shots"></div></div></div>
+    <div class="act-sheet" data-sheet="opts"><div><div class="grab"></div><h3>Settings</h3>
       <div class="act-set">
         <span>Countdown</span><select data-s="count"><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select>
-        <span>Recording length</span><select data-s="free"><option value="1">Free: stop with R, then pick the cut</option><option value="0">One clip (4 s), stops by itself</option></select>
-        <span>Takes in a row (one clip only)</span><select data-s="burst"><option value="1">1</option><option value="3">3</option><option value="5">5</option></select>
-        <span>Board ghost over you</span><input type="range" data-s="ghost" min="0" max="0.7" step="0.05">
-        <span>Mirror (front camera)</span><input type="checkbox" data-s="mirror">
+        <span>Recording</span><select data-s="free"><option value="1">Free length, pick the cut after</option><option value="0">One 4 s clip, stops by itself</option></select>
+        <span>Takes in a row (4 s clip only)</span><select data-s="burst"><option value="1">1</option><option value="3">3</option><option value="5">5</option></select>
+        <span>Board ghost strength</span><input type="range" data-s="ghost" min="0" max="0.7" step="0.05">
+        <span>Mirror the front camera</span><input type="checkbox" data-s="mirror">
         <span>Record sound</span><input type="checkbox" data-s="mic">
         <span>Beeps (countdown, start, end)</span><input type="checkbox" data-s="sfx">
-      </div>
-      <div class="act-dim note">A kept take is a 9:16 video with the same length and timing as the board clip, ready to use as the motion and performance reference for this shot.</div>
-    </div>`;
+      </div><div class="act-dim">A kept take is a 9:16 video in time with the board, the motion and performance reference for this shot.</div></div></div>`;
   document.body.appendChild(el);
   const q = s => el.querySelector(s), live = q('.live'), lctx = live.getContext('2d'), takeV = q('.take'), ghost = q('.ghost'), gctx = ghost.getContext('2d'), copy = q('.copy'), cctx = copy.getContext('2d');
   const badge = q('.badge'), countEl = q('.count'), errEl = q('.err'), msg = t => { q('.msg').innerHTML = t; };
@@ -100,19 +133,22 @@ function room() {
   const mime = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
   const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
 
+  const sheet = name => { for (const x of el.querySelectorAll('.act-sheet')) x.classList.toggle('show', x.dataset.sheet === name); };
   const ui = () => { const s = shot(), sc = window.SCENES[s.scene] || {}, L = s.f[1] - s.f[0], pre = Math.floor((CLIP - L) / 2), tk = list();
-    q('.shots').innerHTML = SH.map((x, i) => `<button class="act-chip${i === st.idx ? ' on' : ''}${kept[x.id] ? ' kept' : ''}" data-shot="${i}">#${x.id}</button>`).join('');
-    q('.ttl').textContent = `#${s.id} · ${s.size_angle}`; q('.what').textContent = s.purpose; q('.blocking').textContent = [sc.blocking && 'Blocking: ' + sc.blocking, sc.mood && 'Mood: ' + sc.mood].filter(Boolean).join(' · ');
+    q('.shots').innerHTML = SH.map((x, i) => `<button class="act-shot${i === st.idx ? ' on' : ''}" data-shot="${i}"><b>#${x.id}</b><span>${x.size_angle}<small>${x.purpose.replace(/^S\d+\s*/, '')} · ${((x.f[1] - x.f[0]) / 24).toFixed(1)} s</small></span>${kept[x.id] ? '<em>✓ kept</em>' : ''}</button>`).join('');
+    q('.ttl').textContent = `#${s.id}`; q('.sub').textContent = s.size_angle + (kept[s.id] ? '  ✓' : '');
+    q('.what').textContent = s.purpose.replace(/^S\d+\s*/, ''); q('.blocking').textContent = [sc.blocking && 'Blocking: ' + sc.blocking, sc.mood && 'Mood: ' + sc.mood].filter(Boolean).join(' · ');
     q('.slot').style.left = (pre / CLIP * 100) + '%'; q('.slot').style.width = (L / CLIP * 100) + '%';
-    q('.takes').innerHTML = tk.length ? '<span class="act-dim">Takes:</span>' + tk.map((t, i) => `<button class="act-chip${i === st.cur ? ' on' : ''}${t.kept ? ' kept' : ''}" data-take="${i}">${i + 1}</button>`).join('') : '';
+    q('.takes').innerHTML = tk.length > 1 ? tk.map((t, i) => `<button class="act-chip${i === st.cur ? ' on' : ''}${t.kept ? ' kept' : ''}" data-take="${i}">${i + 1}</button>`).join('') : '';
+    q('.tk').textContent = tk.length; q('.gh').textContent = S.ghost > 0 ? 'Ghost on' : 'Ghost off'; q('[data-a=ghost]').classList.toggle('on', S.ghost > 0);
     const busy = st.phase === 'count' || st.phase === 'rec', has = st.phase === 'review' && tk[st.cur];
-    q('.cut').style.display = has ? '' : 'none'; if (has) drawCut();
-    q('[data-a=rec]').textContent = (busy ? 'Stop' : tk.length ? 'Retake' : 'Record') + (PHONE ? '' : ' (R)'); q('[data-a=keep]').disabled = q('[data-a=next]').disabled = !has; };
+    q('.act-dock').classList.toggle('reviewing', !!has); if (has) drawCut();
+    q('.act-ctrl .act-rec').classList.toggle('on', busy); q('.act-vf').classList.toggle('rec', st.phase === 'rec'); };
   // the cut (Tim, 2 Dec 2026: "select the cut i want"): the red window on the strip is the part of the take that is kept
   const curTake = () => list()[st.cur];
   const drawCut = () => { const t = curTake(); if (!t) return; t.len = Math.max(Math.min(0.5, t.dur), Math.min(t.dur, t.len)); t.a = Math.max(0, Math.min(t.dur - t.len, t.a));
     const w = q('.act-strip .win'); w.style.left = (t.a / t.dur * 100) + '%'; w.style.width = (t.len / t.dur * 100) + '%';
-    q('.cutinfo').textContent = `Take is ${t.dur.toFixed(1)} s · cut: from ${t.a.toFixed(1)} s, ${t.len.toFixed(1)} s long. Drag the red window, or its ends.`; };
+    q('.cutinfo').textContent = `Take ${st.cur + 1}: keeping ${t.len.toFixed(1)} s from ${t.a.toFixed(1)} s (of ${t.dur.toFixed(1)} s)`; };
   { const strip = q('.act-strip'); let drag = null;
     strip.addEventListener('pointerdown', e => { const t = curTake(); if (!t) return; const r = strip.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * t.dur, c = e.target.classList;
       let what = c.contains('l') ? 'l' : c.contains('r') ? 'r' : 'm'; if (!c.contains('win') && what === 'm') { t.a = x - t.len / 2; drawCut(); }
@@ -156,12 +192,12 @@ function room() {
   function fakeStream() { const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const x = c.getContext('2d');   // test picture, no camera
     const t = setInterval(() => { if (!st.open) return clearInterval(t); x.fillStyle = '#234'; x.fillRect(0, 0, 1280, 720); x.fillStyle = '#fc6'; x.beginPath(); x.arc(640 + 200 * Math.sin(performance.now() / 500), 360, 80, 0, 7); x.fill(); }, 33); return c.captureStream(30); }
 
-  const startRec = () => { if (!st.stream) return msg('The camera is not on.'); beep(440, 0.01, 0, 0.0001); st.left = S.free ? 1 : S.burst; beginCount(); };
+  const startRec = () => { if (!st.stream) return msg('The camera is not on.'); msg(''); beep(440, 0.01, 0, 0.0001); st.left = S.free ? 1 : S.burst; beginCount(); };
   const beginCount = () => { lastSec = 0; went = false; st.phase = 'count'; st.t0 = performance.now() + S.count * 1000; showLive(true); ui(); };
   const beginRec = now => { const out = live.captureStream(30); if (S.mic) st.stream.getAudioTracks().forEach(t => out.addTrack(t));
     const chunks = [], began = performance.now(), r = new MediaRecorder(out, { mimeType: mime, videoBitsPerSecond: PHONE ? 5e6 : 8e6 }); st.rec = r; r.ondataavailable = e => e.data.size && chunks.push(e.data);
     r.onstop = () => { if (r.drop) return; const blob = new Blob(chunks, { type: mime.split(';')[0] }), tk = list(); const dur = Math.max(0.5, (performance.now() - began) / 1000); tk.push({ blob, url: URL.createObjectURL(blob), kept: false, dur, a: 0, len: Math.min(dur, CLIP / 24), free: !!S.free, audio: !!S.mic }); if (tk.length > 8) URL.revokeObjectURL(tk.shift().url);
-      beep(880, 0.1); beep(880, 0.1, 0.16); st.left--; if (st.left > 0 && st.open) beginCount(); else { review(list().length - 1); msg('Watch the take against the board. Drag the red window to choose the cut you want, then keep it, or retake.'); } };
+      beep(880, 0.1); beep(880, 0.1, 0.16); st.left--; if (st.left > 0 && st.open) beginCount(); else { review(list().length - 1); msg(''); } };
     r.start(); st.phase = 'rec'; st.t0 = now; ui(); };
   const stopRec = drop => { const r = st.rec; st.rec = null; st.left = drop ? 0 : st.left; if (r && r.state !== 'inactive') { r.drop = !!drop; r.stop(); } if (drop) { st.phase = 'idle'; st.t0 = performance.now(); ui(); } };
 
@@ -189,15 +225,19 @@ function room() {
     msg(`Kept take ${st.cur + 1} for shot ${shot().id}: saved to <b>${where}</b>.`);
     if (andNext) { const n = SH.findIndex((x, i) => i > st.idx && !kept[x.id]); setShot(n < 0 ? st.idx + 1 : n); } else ui(); }
 
-  el.addEventListener('click', e => { const t = e.target; if (t.dataset.shot != null) return setShot(+t.dataset.shot); if (t.dataset.take != null) return review(+t.dataset.take);
+  el.addEventListener('click', e => { const t = e.target.closest('[data-shot],[data-take],[data-a],.act-sheet') || e.target;
+    if (t.classList.contains('act-sheet')) { if (e.target === t) sheet(null); return; }
+    if (t.dataset.shot != null) { sheet(null); return setShot(+t.dataset.shot); } if (t.dataset.take != null) return review(+t.dataset.take);
     const a = t.dataset.a; if (a === 'close') close(); if (a === 'rec') toggleRec(); if (a === 'keep') keep(false); if (a === 'next') keep(true);
-    if (a === 'opts') { const o = q('.act-set').style.display === 'none'; q('.act-set').style.display = o ? '' : 'none'; q('.note').style.display = o ? '' : 'none'; }
+    if (a === 'shots') { ui(); sheet('shots'); } if (a === 'opts') sheet('opts'); if (a === 'brief') t.classList.toggle('open');
+    if (a === 'takes') { const tk = list(); if (tk.length) review(st.cur >= 0 ? st.cur : tk.length - 1); else msg('No takes yet for this shot: tap the red button.'); }
+    if (a === 'ghost') { S.ghost = S.ghost > 0 ? 0 : (S.lastGhost || 0.3); if (S.ghost) S.lastGhost = S.ghost; saveS(); const r = el.querySelector('[data-s=ghost]'); if (r) r.value = S.ghost; ui(); }
     if (a === 'flip') { if (PHONE) S.facing = S.facing === 'user' ? 'environment' : 'user'; else { const c = st.cams || [], i = c.findIndex(d => d.deviceId === S.camId); S.camId = c.length ? c[(i + 1) % c.length].deviceId : ''; } saveS(); startCam(); }
     const ct = curTake(); if (ct && a === 'fit') { ct.len = Math.min(ct.dur, CLIP / 24); drawCut(); } if (ct && a === 'all') { ct.a = 0; ct.len = ct.dur; drawCut(); } });
   const toggleRec = () => { if (st.phase === 'rec' && S.free) stopRec(false); else if (st.phase === 'count' || st.phase === 'rec') stopRec(true); else startRec(); };
   addEventListener('keydown', e => { if (!st.open) return; const t = e.composedPath()[0]; if (t && /INPUT|SELECT|TEXTAREA/.test(t.tagName) && e.key !== 'Escape') return;
     const k = e.key; let used = true;
-    if (k === 'Escape') close(); else if (k === 'r' || k === 'R') toggleRec(); else if (k === 'Enter') keep(e.shiftKey); else if (k === 'ArrowRight') setShot(st.idx + 1); else if (k === 'ArrowLeft') setShot(st.idx - 1); else used = false;
+    if (k === 'Escape') { if (el.querySelector('.act-sheet.show')) sheet(null); else close(); } else if (k === 'r' || k === 'R') toggleRec(); else if (k === 'Enter') keep(e.shiftKey); else if (k === 'ArrowRight') setShot(st.idx + 1); else if (k === 'ArrowLeft') setShot(st.idx - 1); else used = false;
     if (used) { e.preventDefault(); e.stopPropagation(); } }, true);
 
   const tick = now => { if (!st.open) return; let n = 0;
@@ -214,14 +254,13 @@ function room() {
     q('.head').style.left = (n / CLIP * 100) + '%';
     if (cam.videoWidth) { const vw = cam.videoWidth, vh = cam.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;   // centre crop to 9:16
       lctx.save(); if (S.mirror && st.front !== false) { lctx.translate(W, 0); lctx.scale(-1, 1); } lctx.drawImage(cam, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H); lctx.restore(); }
-    badge.classList.toggle('rec', st.phase === 'rec'); q('.act-cam').classList.toggle('rec', st.phase === 'rec');
-    badge.textContent = st.phase === 'rec' && S.free ? `REC  ${(k / 24).toFixed(1)} s  ·  R to stop` : st.phase === 'rec' ? `REC  ${(n / 24).toFixed(1)} / 4.0 s${S.burst > 1 ? `  ·  take ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? `Take ${st.cur + 1}` : st.phase === 'count' ? 'Get ready' : 'Rehearse: the board is looping';
+    badge.classList.toggle('rec', st.phase === 'rec'); q('.act-vf').classList.toggle('rec', st.phase === 'rec');
+    badge.textContent = st.phase === 'rec' && S.free ? `${(k / 24).toFixed(1)} s` : st.phase === 'rec' ? `${(n / 24).toFixed(1)} / 4.0 s${S.burst > 1 ? `  ·  ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? `Take ${st.cur + 1}` : st.phase === 'count' ? 'Get ready' : 'Rehearsing';
     st.raf = requestAnimationFrame(tick); };
 
   const open = async () => { if (!mime) return alert('This browser cannot record video. Use Chrome.'); window.__stopPlay && window.__stopPlay(); window.__actOpen = st.open = true; el.classList.add('show');
     const id = window.__th ? window.__th.active : window.__shotAt(window.__frameNow ? window.__frameNow() : 0).id; st.idx = Math.max(0, SH.findIndex(s => s.id === id));
-    if (PHONE) { q('.act-set').style.display = q('.note').style.display = 'none'; }
-    msg(PHONE ? 'Rehearse while the board loops, then tap Record. Flip camera switches front and rear.' : 'Rehearse while the board loops, then press R. Step back so your head and hands fit the frame.'); setShot(st.idx); await startCam(); st.raf = requestAnimationFrame(tick); };
+    sheet(null); msg('Rehearse with the board (top right), then tap the red button.'); setShot(st.idx); await startCam(); st.raf = requestAnimationFrame(tick); };
   const close = () => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); window.__actOpen = st.open = false; el.classList.remove('show'); cancelAnimationFrame(st.raf); takeV.pause(); stopCam();
     if (keptNow && viewSel && [...viewSel.options].some(o => o.value === 'takes')) { keptNow = false; viewSel.value = 'takes'; viewSel.dispatchEvent(new Event('change')); }   // back on the board: your takes are cut in
     window.__seek && window.__seek(shot().f[0]); };
