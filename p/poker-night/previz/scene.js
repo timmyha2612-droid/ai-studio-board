@@ -63,6 +63,8 @@ const jackCards=[0,1].map(()=>card(backM)), queenCards=[0,1].map(()=>card(backM)
 // smoke
 const smoke=[];for(let i=0;i<14;i++){const s=new THREE.Mesh(new THREE.SphereGeometry(0.012,8,8),new THREE.MeshBasicMaterial({color:0xcfcfcf,transparent:true,opacity:.35}));sc.add(s);smoke.push(s)}
 const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+const dust=[];for(let i=0;i<40;i++){const d=new THREE.Mesh(new THREE.SphereGeometry(0.004,6,6),new THREE.MeshBasicMaterial({color:0xffe2b0,transparent:true,opacity:.4}));sc.add(d);dust.push(d)}
 const lerp=(a,b,k)=>a+(b-a)*k;
 // ONE TAKE (Tim, 3 Dec 2026: "make sure it has conflict and resolution"). Beats in seconds:
 // 0.3 Jester shoves all in | 3.6 the King calls (his chips in) | 5.0 the Jack folds, 5.6 the Queen folds |
@@ -101,15 +103,35 @@ function pose(t){
  const kReach=ease((t-9.4)/0.7)*(1-ease((t-13.6)/0.6));
  king.userData.armR.position.z=0.2+0.3*Math.max(call*(1-ease((t-4.6)/0.5)),kReach);king.userData.armL.position.z=0.2+0.3*call*(1-ease((t-4.6)/0.5));
  king.position.z=-0.92+0.08*kReach-0.06*ease((t-8.9)/0.5)*(1-ease((t-9.4)/0.3));
- const kh=king.userData.head;kh.rotation.x=t>13.6?0.12*ease((t-13.6)/0.5):0;
  // the crown: on the King's head, then lifted across and set on the Jester's hood (17.4 to 19.0)
  const cm=ease((t-17.6)/1.2);const kp=[0,1.36+0.11,king.position.z],jp=[0,1.36+0.2,jester.position.z];
  crown.position.set(0,lerp(kp[1],jp[1],cm)+Math.sin(cm*Math.PI)*0.25,lerp(kp[2],jp[2],cm));crown.rotation.y=cm*Math.PI;
- // small acting
- queen.userData.head.rotation.y=t>3.2&&t<4.5?-0.35*ease((t-3.2)/0.6):t>=4.5?-0.35:0;
- jack.userData.head.rotation.y=t>4.9&&t<6?0.4*ease((t-4.9)/0.5):t>=6?0.4:0;
- jack.userData.head.rotation.x=t>15?-0.15*ease((t-15.2)/0.8):0;
- jester.userData.head.scale.y=(t>7.1&&t<7.25)?0.96:1;
+ // RHYTHM (Tim, 3 Dec 2026, firm rule): the motion never stops. After every action the others react, so the movement passes
+ // from one character to the next; everyone breathes and shifts; the room keeps moving (lamp sway, flicker, haze, dust, smoke).
+ // Look schedules: [time s, what the head turns to]. A glance takes about 0.35 s.
+ const JH=()=>V3(0,1.36,jester.position.z), KH=()=>V3(0,1.36,king.position.z), QH=V3(-0.98,1.36,0), CH=V3(0.98,1.36,0),
+   POT=V3(0,0.78,0.02), JST=V3(0,0.8,0.42), KC=V3(0,0.77,-0.25), JK=V3(0,0.77,0.25), HAND=V3(0,0.86,0.12), RAKE=V3(0,0.8,0.38),
+   CR=()=>crown.position.clone(), QC=V3(-0.45,0.77,0.02), JC=V3(0.45,0.77,0.02);
+ const LOOK={
+  king:  [[0,JH],[1.0,JST],[1.8,JH],[3.3,POT],[4.5,JH],[5.0,JC],[5.6,QC],[6.1,JH],[7.4,POT],[8.4,KC],[8.9,JH],[9.4,POT],[10.35,HAND],[10.9,JH],[11.75,JK],[13.5,JH],[14.6,JK],[15.6,RAKE],[17.4,CR],[19.1,JH]],
+  queen: [[0,POT],[0.5,JST],[1.5,KH],[2.6,JH],[3.2,JH],[3.8,POT],[4.6,KH],[5.6,QC],[6.0,KH],[7.0,JH],[8.6,KC],[9.5,KH],[10.35,HAND],[11.0,JH],[11.75,JK],[13.6,KH],[14.4,JH],[15.6,RAKE],[17.4,CR],[19.0,KH]],
+  jack:  [[0,JH],[0.6,JST],[1.6,KH],[2.4,JH],[3.0,KH],[3.7,POT],[4.6,KH],[4.95,JC],[5.4,JH],[6.2,KH],[7.6,QH],[8.6,KC],[9.4,KH],[10.35,HAND],[11.0,JH],[11.75,JK],[13.4,JH],[14.2,KH],[15.6,RAKE],[17.4,CR],[19.0,JH]],
+  jester:[[0,KH],[0.3,POT],[1.3,KH],[6.6,KC],[7.0,KH],[8.6,KC],[9.0,KH],[10.2,HAND],[10.8,KH],[15.5,RAKE],[16.9,KH],[17.4,CR],[18.6,KH]] };
+ const lookAt=(who,list)=>{let i=0;while(i<list.length-1&&t>=list[i+1][0])i++;const get=x=>typeof x==='function'?x():x;
+  const cur=get(list[i][1]), prev=get(list[Math.max(0,i-1)][1]), k=i?ease((t-list[i][0])/0.35):1;
+  const tg=prev.clone().lerp(cur,k);const h=who.userData.head;who.updateMatrixWorld(true);h.lookAt(tg);
+  h.rotateZ(0.04*Math.sin(t*1.7+who.position.x*3));h.rotateX(0.025*Math.sin(t*2.3+who.position.z*5));};   // never fully still
+ lookAt(king,LOOK.king);lookAt(queen,LOOK.queen);lookAt(jack,LOOK.jack);lookAt(jester,LOOK.jester);
+ jester.userData.head.scale.y=(t>7.1&&t<7.25)?0.96:1;   // the one blink
+ jack.userData.head.scale.y=1-0.06*ease((t-15.2)/0.4);     // the Jack's jaw drops
+ // breathing and shifting in the chairs: small, never in sync
+ [[king,0],[queen,1.3],[jack,2.1],[jester,0.7]].forEach(([p,ph])=>{const b=p.children[0];b.scale.y=1+0.012*Math.sin(t*2.1+ph);
+  p.rotation.z=0.012*Math.sin(t*0.6+ph*2)+(p===jack?0.03*Math.sin(t*3.1)*(t>13.4&&t<15?1:0):0);});
+ // the room: the lamp sways (kicked when the Jester's hand slams the pot at 10.3), the bulb flickers, dust drifts in the cone
+ const kick=t>10.3?0.05*Math.exp(-(t-10.3)*1.2)*Math.sin((t-10.3)*5.5):0, sway=0.012*Math.sin(t*1.25)+kick;
+ shade.position.x=sway*0.6;shade.rotation.z=-sway;bulb.position.x=sway*0.75;spot.position.x=sway*0.75;
+ const flk=1+0.05*Math.sin(t*23)+0.03*Math.sin(t*37+1)+(Math.sin(t*3.3)>0.97?-0.25:0);spot.intensity=30*flk;const bv=0.85+0.15*flk;bulb.material.color.setRGB(bv,0.82*bv,0.54*bv);
+ dust.forEach((d,i)=>{const ph=(t*0.04+i*0.137)%1, r=0.05+0.3*((i*0.61)%1), a=i*2.4+t*0.15;d.position.set(Math.cos(a)*r+sway*0.5,1.65-ph*0.85,Math.sin(a)*r);d.material.opacity=0.5*Math.sin(ph*Math.PI);});
  // smoke rising from the cigar and the ashtray
  smoke.forEach((s,i)=>{const ph=((t*0.25+i/smoke.length)%1);const src=i%2?[0.42,0.8,-0.38]:[0.03,1.32,king.position.z+0.12];s.position.set(src[0]+Math.sin(ph*6+i)*0.03,src[1]+ph*0.5,src[2]+0.02*Math.cos(i));s.material.opacity=0.35*(1-ph)});
 }
