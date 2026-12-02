@@ -13,7 +13,7 @@ if (!new URLSearchParams(location.search).get('phone')) { await wait(() => windo
 function room() {
   const P = window.PROJECT || {}, KEY = P.key || 'previz', SH = window.SHOTS, CLIP = 96, W = 608, H = 1080;
   const $ = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-  const DEF = { count: 3, burst: 1, ghost: 0.3, mirror: true, mic: false };
+  const DEF = { count: 3, burst: 1, ghost: 0.3, mirror: true, mic: false, sfx: true };
   const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY + '-act-settings') || '{}')); const saveS = () => localStorage.setItem(KEY + '-act-settings', JSON.stringify(S));
   const kept = JSON.parse(localStorage.getItem(KEY + '-act-kept') || '{}'); const saveKept = () => localStorage.setItem(KEY + '-act-kept', JSON.stringify(kept));
   const css = $('style'); css.textContent = `
@@ -24,6 +24,7 @@ function room() {
     .act-cam .ghost { pointer-events:none; mix-blend-mode:screen; }
     .act-cam .badge { position:absolute; left:10px; top:10px; padding:2px 8px; border-radius:3px; font-weight:600; background:#0009; }
     .act-cam .badge.rec { background:#d84b3c; }
+    .act-cam.rec { box-shadow:0 0 0 5px #d84b3c; } .act-cam.rec .badge::before { content:'● '; animation:actblink 1s steps(2) infinite; } @keyframes actblink { 50% { opacity:0; } }
     .act-cam .count { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font:700 140px system-ui; text-shadow:0 2px 16px #000; }
     .act-cam .err { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:24px; color:#cfcdca; }
     .act-board { width:calc((100vh - 36px) * 0.5 * 0.5625); }
@@ -60,6 +61,7 @@ function room() {
         <span>Board ghost over you</span><input type="range" data-s="ghost" min="0" max="0.7" step="0.05">
         <span>Mirror</span><input type="checkbox" data-s="mirror">
         <span>Record sound</span><input type="checkbox" data-s="mic">
+        <span>Beeps (countdown, start, end)</span><input type="checkbox" data-s="sfx">
       </div>
       <div class="act-dim">A kept take is a 9:16 video with the same length and timing as the board clip, ready to use as the motion and performance reference for this shot.</div>
     </div>`;
@@ -70,6 +72,11 @@ function room() {
   for (const i of el.querySelectorAll('[data-s]')) { const k = i.dataset.s; if (i.type === 'checkbox') i.checked = S[k]; else i.value = S[k];
     i.oninput = i.onchange = () => { S[k] = i.type === 'checkbox' ? i.checked : +i.value; saveS(); if (k === 'mic' && st.open) startCam(); }; }
 
+  // sounds (Tim, 2 Dec 2026: "there should be sfx to know that its recording"): a tick per countdown second, a high beep just before
+  // recording starts (it ends before the first recorded frame, so it is not in a take with sound on), two beeps when the take ends
+  let ac = null; const beep = (f, d = 0.12, at = 0, v = 0.25) => { if (!S.sfx) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.02); } catch (e) {} };
+  let lastSec = 0, went = false;
   const st = { open: false, idx: 0, phase: 'idle', t0: 0, left: 0, takes: {}, cur: -1, stream: null, rec: null, raf: 0 };   // phase: idle | count | rec | review
   const shot = () => SH[st.idx], list = () => (st.takes[shot().id] = st.takes[shot().id] || []);
   const fileBase = n => `${KEY}_S${shot().id.padStart(2, '0')}_act_t${n}`;
@@ -97,11 +104,11 @@ function room() {
     const t = setInterval(() => { if (!st.open) return clearInterval(t); x.fillStyle = '#234'; x.fillRect(0, 0, 1280, 720); x.fillStyle = '#fc6'; x.beginPath(); x.arc(640 + 200 * Math.sin(performance.now() / 500), 360, 80, 0, 7); x.fill(); }, 33); return c.captureStream(30); }
 
   const startRec = () => { if (!st.stream) return msg('The camera is not on.'); st.left = S.burst; beginCount(); };
-  const beginCount = () => { st.phase = 'count'; st.t0 = performance.now() + S.count * 1000; showLive(true); ui(); };
+  const beginCount = () => { lastSec = 0; went = false; st.phase = 'count'; st.t0 = performance.now() + S.count * 1000; showLive(true); ui(); };
   const beginRec = now => { const out = live.captureStream(30); if (S.mic) st.stream.getAudioTracks().forEach(t => out.addTrack(t));
     const chunks = [], r = new MediaRecorder(out, { mimeType: mime, videoBitsPerSecond: 8e6 }); st.rec = r; r.ondataavailable = e => e.data.size && chunks.push(e.data);
     r.onstop = () => { if (r.drop) return; const blob = new Blob(chunks, { type: mime.split(';')[0] }), tk = list(); tk.push({ blob, url: URL.createObjectURL(blob), kept: false }); if (tk.length > 8) URL.revokeObjectURL(tk.shift().url);
-      st.left--; if (st.left > 0 && st.open) beginCount(); else { review(list().length - 1); msg('Watch the take against the board. Keep the best one, or retake.'); } };
+      beep(880, 0.1); beep(880, 0.1, 0.16); st.left--; if (st.left > 0 && st.open) beginCount(); else { review(list().length - 1); msg('Watch the take against the board. Keep the best one, or retake.'); } };
     r.start(); st.phase = 'rec'; st.t0 = now; ui(); };
   const stopRec = drop => { const r = st.rec; st.rec = null; st.left = drop ? 0 : st.left; if (r && r.state !== 'inactive') { r.drop = !!drop; r.stop(); } if (drop) { st.phase = 'idle'; st.t0 = performance.now(); ui(); } };
 
@@ -120,7 +127,8 @@ function room() {
     if (used) { e.preventDefault(); e.stopPropagation(); } }, true);
 
   const tick = now => { if (!st.open) return; let n = 0;
-    if (st.phase === 'count') { if (now >= st.t0) beginRec(now); else { countEl.style.display = 'flex'; countEl.textContent = Math.ceil((st.t0 - now) / 1000); } }
+    if (st.phase === 'count') { if (now >= st.t0) beginRec(now); else { const sec = Math.ceil((st.t0 - now) / 1000); countEl.style.display = 'flex'; countEl.textContent = sec; if (sec !== lastSec) { lastSec = sec; beep(660, 0.09); }
+        if (!went && st.t0 - now <= 220) { went = true; beep(1320, 0.16); } } }
     if (st.phase !== 'count') countEl.style.display = 'none';
     if (st.phase === 'rec') { n = Math.floor((now - st.t0) / 1000 * 24); if (n >= CLIP) { n = CLIP - 1; stopRec(false); } }
     else if (st.phase === 'review') n = Math.min(CLIP - 1, Math.floor(takeV.currentTime * 24));
@@ -130,7 +138,7 @@ function room() {
     q('.head').style.left = (n / CLIP * 100) + '%';
     if (cam.videoWidth) { const vw = cam.videoWidth, vh = cam.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;   // centre crop to 9:16
       lctx.save(); if (S.mirror) { lctx.translate(W, 0); lctx.scale(-1, 1); } lctx.drawImage(cam, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H); lctx.restore(); }
-    badge.classList.toggle('rec', st.phase === 'rec');
+    badge.classList.toggle('rec', st.phase === 'rec'); q('.act-cam').classList.toggle('rec', st.phase === 'rec');
     badge.textContent = st.phase === 'rec' ? `REC  ${(n / 24).toFixed(1)} / 4.0 s${S.burst > 1 ? `  ·  take ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? `Take ${st.cur + 1}` : st.phase === 'count' ? 'Get ready' : 'Rehearse: the board is looping';
     st.raf = requestAnimationFrame(tick); };
 
