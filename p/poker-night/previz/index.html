@@ -101,12 +101,13 @@
 // here, before the board reads the shots. A shot is 0.25 to 4 s (the board clip around each shot is 4 s).
 (() => { const SH = window.SHOTS, KEY = (window.PROJECT || {}).key || 'previz';
   window.__SHOTS_SRC_F = SH.map(s => s.f.slice());
+  window.__CLIP = Math.max(96, ...SH.map(s => s.f[1] - s.f[0]));   // the board clip: 4 s, or the longest shot (a one-take shot plays whole)
   // the phone version (Tim, 2 Dec 2026: "if i access the page on my phone we will have the phone version"): a phone opening the board
   // goes to the phone page, with the link code it was given last time (or none). ?desktop keeps the full board.
   { const q = new URLSearchParams(location.search), mobile = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
     if (mobile && !q.has('phone') && !q.has('desktop')) { location.replace(location.pathname + '?phone=' + (localStorage.getItem(KEY + '-phone-code') || 'solo')); return; } }   // the timing as written in shots.js (the editor's reset check uses this)
   // applies shot lengths (frames per shot id) to the shots, from the shot file's timing; the phone calls it with the computer's lengths
-  window.__applyDurs = D => { const src = window.__SHOTS_SRC_F; let t = src[0][0]; SH.forEach((s, i) => { const L = Math.max(6, Math.min(96, (D && D[s.id]) || (src[i][1] - src[i][0]))); s.f = [t, t + L]; t += L; }); };
+  window.__applyDurs = D => { const src = window.__SHOTS_SRC_F; let t = src[0][0]; SH.forEach((s, i) => { const L = Math.max(6, Math.min(Math.max(96, src[i][1] - src[i][0]), (D && D[s.id]) || (src[i][1] - src[i][0]))); s.f = [t, t + L]; t += L; }); };
   const D = JSON.parse(localStorage.getItem(KEY + '-durations') || '{}'); if (Object.keys(D).length) window.__applyDurs(D);
   // the board helper (tools/board_server.py): this page itself when it serves the board, otherwise the same Mac's helper
   window.__SRV = (location.port === '8765' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) ? '' : 'http://127.0.0.1:8765'; })();
@@ -148,7 +149,7 @@ window.__viewClay = () => viewSel.value === 'clay';
 const bar = document.getElementById('bar'); const colors = Object.fromEntries(Object.entries(window.SCENES).map(([k, v]) => [k, v.color || '#3a3a44']));
 SH.forEach((s, i) => { const d = document.createElement('div'); d.className = 'blk'; d.style.left = (s.f[0] / END * 100) + '%'; d.style.width = ((s.f[1] - s.f[0]) / END * 100) + '%'; d.style.background = colors[s.scene]; d.textContent = s.id; bar.appendChild(d); });
 const DKEY = KEY + '-durations', durs = JSON.parse(localStorage.getItem(DKEY) || '{}');
-const setDur = (id, sec) => { const L = Math.round(Math.max(0.25, Math.min(4, sec)) * 24); const src = window.__SHOTS_SRC_F[SH.findIndex(x => x.id === id)];
+const setDur = (id, sec) => { const i0 = SH.findIndex(x => x.id === id), srcL = window.__SHOTS_SRC_F[i0][1] - window.__SHOTS_SRC_F[i0][0]; const L = Math.round(Math.max(0.25, Math.min(Math.max(4, srcL / 24), sec)) * 24); const src = window.__SHOTS_SRC_F[SH.findIndex(x => x.id === id)];
   if (L === src[1] - src[0]) delete durs[id]; else durs[id] = L; localStorage.setItem(DKEY, JSON.stringify(durs)); location.reload(); };
 window.__setDur = setDur; window.__resetDurs = () => { localStorage.removeItem(DKEY); location.reload(); };
 { const n = document.getElementById('pnote'), edited = Object.keys(durs).length, srcT = window.__SHOTS_SRC_F.at(-1)[1] - window.__SHOTS_SRC_F[0][0];
@@ -158,7 +159,7 @@ window.__setDur = setDur; window.__resetDurs = () => { localStorage.removeItem(D
   n.appendChild(x); }
 const list = document.getElementById('list'); SH.forEach(s => { const d = document.createElement('div'); d.style.cssText = 'display:flex;gap:8px;align-items:center';
   const L = s.f[1] - s.f[0], changed = durs[s.id] != null;
-  d.innerHTML = `<input type="number" min="0.25" max="4" step="0.25" value="${+(L / 24).toFixed(2)}" title="Shot length in seconds (${L} frames)${changed ? ', changed here' : ''}" style="width:58px;background:#2b2b2f;color:${changed ? '#ffcf6b' : '#e8e6e3'};border:1px solid #3a3a3f;border-radius:3px;font:12px system-ui;padding:1px 4px"><span>s</span><span style="flex:1"></span>`;
+  d.innerHTML = `<input type="number" min="0.25" max="${Math.max(4, (window.__SHOTS_SRC_F[SH.indexOf(s)][1] - window.__SHOTS_SRC_F[SH.indexOf(s)][0]) / 24)}" step="0.25" value="${+(L / 24).toFixed(2)}" title="Shot length in seconds (${L} frames)${changed ? ', changed here' : ''}" style="width:58px;background:#2b2b2f;color:${changed ? '#ffcf6b' : '#e8e6e3'};border:1px solid #3a3a3f;border-radius:3px;font:12px system-ui;padding:1px 4px"><span>s</span><span style="flex:1"></span>`;
   d.querySelector('span:last-child').textContent = `#${s.id}  ${s.size_angle}  ·  ${s.purpose}`;
   const inp = d.querySelector('input'); inp.onclick = e => e.stopPropagation(); inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); };
   inp.onchange = () => { const v = parseFloat(inp.value); if (v > 0 && Math.abs(v * 24 - L) >= 1) setDur(s.id, v); };
@@ -185,7 +186,16 @@ function camAt(s, t) {   // one timing curve over the whole shot; 3+ keys run on
         if (prev) acc.push(acc[acc.length - 1] + P.distanceTo(prev.P) / Math.max(0.05, P.distanceTo(Q)) + Q.distanceTo(prev.Q) / Math.max(0.05, P.distanceTo(Q)) + Math.abs(Math.log(Lz / prev.Lz)));
         prev = { P, Q, Lz }; }
       const tot = acc[N] || 1; s._map = x => { const g = x * tot; let i = 0; while (i < N && acc[i + 1] < g) i++; const span = acc[i + 1] - acc[i] || 1; return Math.min(1, (i + (g - acc[i]) / span) / N); }; }
-    const uu = s._map(u); p = s._pc.getPoint(uu); q = s._qc.getPoint(uu); lens = s._lc.getPoint(uu).x;
+    let uu = s._map(u);
+    if (s.timed) {   // one-take shot (Tim, 3 Dec 2026): each key lands at its own time; a smooth monotone curve through the key times, so the pace stays natural
+      if (!s._tm) { const X = k.map(x => x[0]), n = X.length, d = [], m = [];
+        for (let i = 0; i < n - 1; i++) d.push(1 / Math.max(1e-6, X[i + 1] - X[i]));
+        m[0] = d[0]; m[n - 1] = d[n - 2]; for (let i = 1; i < n - 1; i++) m[i] = 2 / (1 / d[i - 1] + 1 / d[i]);
+        s._tm = x => { let i = 0; while (i < n - 2 && x >= X[i + 1]) i++; const h = X[i + 1] - X[i], a = Math.max(0, Math.min(1, (x - X[i]) / h)),
+          h00 = 2 * a ** 3 - 3 * a ** 2 + 1, h10 = a ** 3 - 2 * a ** 2 + a, h01 = -2 * a ** 3 + 3 * a ** 2, h11 = a ** 3 - a ** 2;
+          return Math.max(0, Math.min(1, (h00 * i + h10 * h * m[i] + h01 * (i + 1) + h11 * h * m[i + 1]) / (n - 1))); }; }
+      uu = s._tm(t); }
+    p = s._pc.getPoint(uu); q = s._qc.getPoint(uu); lens = s._lc.getPoint(uu).x;
   } else { const a = k[0], b = k[1] || a; p = V(a[1]).lerp(V(b[1]), u); q = V(a[2]).lerp(V(b[2]), u); lens = lerp(a[3], b[3], u); }
   return { p: p0.clone().add(p.sub(p0).multiplyScalar(ks)), q: q0.clone().add(q.sub(q0).multiplyScalar(ks)), lens }; }
 
@@ -201,7 +211,7 @@ function stage1(s, t, f) {   // generic: show this shot's scene; background, fog
 function draw() {
   if (window.__thSync && !window.__thBusy) { window.__thSync(frame); return; }   // Theatre.js edit mode: the board frame moves Theatre's playhead and shot
   if (window.__viewClay()) {   // view menu on "clay" (Tim, 2 Dec 2026): the whole timeline plays as the grey clay board
-    const s = shotAt(frame), L = s.f[1] - s.f[0]; window.__clipFrame(s.id, frame - s.f[0] + Math.floor((96 - L) / 2), true);
+    const s = shotAt(frame), L = s.f[1] - s.f[0]; window.__clipFrame(s.id, frame - s.f[0] + Math.floor((window.__CLIP - L) / 2), true);
     document.getElementById('head').style.left = (frame / END * 100) + '%'; document.getElementById('tc').textContent = `frame ${frame} / ${END}  ·  ${(frame / 24).toFixed(2)}s`; renderInfo(s); return; }
   const s = shotAt(frame); const t = (frame - s.f[0]) / Math.max(1, (s.f[1] - s.f[0] - 1));
   ease = u => herm(u, s.ein ?? 1, s.eout ?? 1);
@@ -262,7 +272,7 @@ addEventListener('keydown', e => { if (e.key !== 'l' && e.key !== 'L') return; c
     const was = playing; if (playing) play.click(); const W = canvas.width, Hh = canvas.height; R.setSize(720, 1280, false); window.__thBusy = true;   // Theatre must not redraw the board between our frames
     const name = `board_${String(id).padStart(2, '0')}_${clay ? 'clay' : 'look'}${tag ? '_' + tag : ''}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}`;
     try { const r = new Recorder(R.getContext(), { name, frameRate: 24, download: false, extension: 'mp4', encoder: new Encoders.WebCodecsEncoder() });
-      await r.start({ initOnly: true }); for (let n = 0; n < 96; n++) { window.__clipFrame(String(id), n, clay); await r.step(); if (n % 8 === 0) rec.textContent = `Rendering ${n}/96`; }
+      await r.start({ initOnly: true }); const NC = window.__CLIP; for (let n = 0; n < NC; n++) { window.__clipFrame(String(id), n, clay); await r.step(); if (n % 8 === 0) rec.textContent = `Rendering ${n}/${NC}`; }
       const buf = await r.stop(); const blob = buf instanceof Blob ? buf : new Blob([Array.isArray(buf) ? buf[0] : buf], { type: 'video/mp4' });
       if (!window.__srvUp) {   // no board helper: a normal download (Downloads folder) instead of render/mp4
         const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.mp4'; document.body.appendChild(a); a.click(); a.remove(); return 'Downloads/' + name + '.mp4'; }
@@ -277,7 +287,7 @@ addEventListener('keydown', e => { if (e.key !== 'l' && e.key !== 'L') return; c
 // handles; the camera holds its slot path and the spin/dutch roll carries on at the slot's rate.
 window.__clipFrame = (id, n, camonly) => { window.__camonly = !!camonly;
   const s0 = SH.find(x => x.id === String(id)), fo = window.__fOverride && window.__fOverride[String(id)]; const s = fo ? Object.assign({}, s0, { f: fo }) : s0;   // __fOverride: centre a clip on a sub-slot (axial triple)
-  const L = s.f[1] - s.f[0], pre = Math.floor((96 - L) / 2);
+  const L = s.f[1] - s.f[0], pre = Math.floor((window.__CLIP - L) / 2);
   const g = s.f[0] - pre + n, t = (g - s.f[0]) / Math.max(1, L - 1), tc = Math.max(0, Math.min(1, t));
   window.__thPos = n / 24;
   ease = u => herm(u, s.ein ?? 1, s.eout ?? 1); window.__dustOn = false; stage(s, tc, g);
@@ -318,13 +328,13 @@ draw();
   // shows straight away; a one-time reset of the editor's saved state brings these in (STATE_V)
   const kf = (id, pos, value) => ({ id, position: +pos.toFixed(4), connectedRight: true, handles: [0.5, 1, 0.5, 0], type: 'bezier', value });
   const sheetsById = {};
-  for (const s of SH) { const L = s.f[1] - s.f[0], pr = Math.floor((96 - L) / 2), keys = s.cam;
-    const at = t => 4 * t;   // v5: each shot's own move is spread over the whole 4 s clip, so presets and your edits work on the full clip
+  for (const s of SH) { const L = s.f[1] - s.f[0], pr = Math.floor((window.__CLIP - L) / 2), keys = s.cam;
+    const at = t => window.__CLIP / 24 * t;   // v5: each shot's own move is spread over the whole 4 s clip, so presets and your edits work on the full clip
     const tracks = {}, ids = {}; const add = (path, get) => { const tid = 't_' + path.join('_'); ids[JSON.stringify(path)] = tid;
       tracks[tid] = { type: 'BasicKeyframedTrack', __debugName: 'Camera:' + JSON.stringify(path), keyframes: keys.map((k, i) => kf(tid + '_' + i, at(k[0]), get(k))) }; };
     ['x', 'y', 'z'].forEach((c, i) => { add(['position', c], k => k[1][i]); add(['target', c], k => k[2][i]); }); add(['lens'], k => k[3]);
     sheetsById['Shot ' + s.id.padStart(2, '0')] = { staticOverrides: { byObject: { Camera: { 'use this camera': s.id === '20', handheld: s.hand ?? 0 } } },
-      sequence: { type: 'PositionalSequence', length: 4, subUnitsPerUnit: 24, tracksByObject: { Camera: { trackIdByPropPath: ids, trackData: tracks } } } }; }
+      sequence: { type: 'PositionalSequence', length: window.__CLIP / 24, subUnitsPerUnit: 24, tracksByObject: { Camera: { trackIdByPropPath: ids, trackData: tracks } } } }; }
   const saved = Object.keys(localStorage).some(k => /^theatre/.test(k) && localStorage.getItem(k) && localStorage.getItem(k).includes('' + (P.title || 'Previz') + ' boards'));
   const project = core.getProject('' + (P.title || 'Previz') + ' boards', saved ? {} : { state: { sheetsById, definitionVersion: '0.4.0', revisionHistory: [] } }); const v3 = a => core.types.compound({ x: a[0], y: a[1], z: a[2] });
   const shots = {};
@@ -337,9 +347,9 @@ draw();
     uses(id) { const r = shots[id]; return !!r && r.obj.value['use this camera']; },
     camAt(id) { const r = shots[id], pos = window.__thPos; if (pos != null && Math.abs(r.sheet.sequence.position - pos) > 1e-4) r.sheet.sequence.position = pos;
       const v = r.obj.value; r.s.hand = v.handheld; return { p: new THREE.Vector3(v.position.x, v.position.y, v.position.z), q: new THREE.Vector3(v.target.x, v.target.y, v.target.z), lens: v.lens }; } };
-  const pre = r => Math.floor((96 - (r.s.f[1] - r.s.f[0])) / 2);   // clip frame n <-> film frame: g = f0 - pre + n
+  const pre = r => Math.floor((window.__CLIP - (r.s.f[1] - r.s.f[0])) / 2);   // clip frame n <-> film frame: g = f0 - pre + n
   const ui = () => { document.getElementById('head').style.left = (frame / END * 100) + '%'; document.getElementById('tc').textContent = `frame ${frame} / ${END}  ·  ${(frame / 24).toFixed(2)}s  ·  editing shot ${active}`; };
-  const render = n => { const r = shots[active]; if (!r.obj.value['use this camera']) r.s.hand = r.hand0; window.__clipFrame(active, Math.max(0, Math.min(95, n)), window.__viewClay()); };
+  const render = n => { const r = shots[active]; if (!r.obj.value['use this camera']) r.s.hand = r.hand0; window.__clipFrame(active, Math.max(0, Math.min(window.__CLIP - 1, n)), window.__viewClay()); };
   const select = id => { if (id === active) return; active = id; try { studio.setSelection([shots[id].obj]); } catch (e) {} };
   // board -> Theatre: stepping, scrubbing or playing the film moves Theatre to that shot and that moment of its clip
   window.__thSync = f => { window.__thBusy = true; try { const s = shotAt(f); select(s.id); const r = shots[active], n = f - s.f[0] + pre(r);

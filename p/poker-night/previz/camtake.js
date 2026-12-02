@@ -13,7 +13,7 @@ const THREE = await wait(() => window.__THREE);
 await window.__ready;
 const qs = new URLSearchParams(location.search), PHONE = qs.get('phone'), EDIT = qs.has('edit');
 let LINK = PHONE && PHONE !== 'solo' ? PHONE : (PHONE && localStorage.getItem(((window.PROJECT || {}).key || 'previz') + '-phone-code')) || '';
-const P = window.PROJECT || {}, KEY = P.key || 'previz', SH = window.SHOTS, CLIP = 96, MAXK = 60 * 24;
+const P = window.PROJECT || {}, KEY = P.key || 'previz', SH = window.SHOTS, CLIP = window.__CLIP || 96, MAXK = 60 * 24;
 const $ = (tag, css, html) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (html != null) e.innerHTML = html; return e; };
 const V = a => new THREE.Vector3(a[0], a[1], a[2]);
 const R6 = a => a.map(x => +(+x).toFixed(4));

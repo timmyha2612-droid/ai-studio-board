@@ -13,7 +13,7 @@ const PHONE = !!new URLSearchParams(location.search).get('phone');
 await wait(() => window.__clipFrame && window.__ready); await window.__ready; room();
 
 function room() {
-  const P = window.PROJECT || {}, KEY = P.key || 'previz', SH = window.SHOTS, CLIP = 96, W = 608, H = 1080;
+  const P = window.PROJECT || {}, KEY = P.key || 'previz', SH = window.SHOTS, CLIP = window.__CLIP || 96, W = 608, H = 1080;
   const $ = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const DEF = { count: 3, burst: 1, ghost: 0.3, mirror: true, mic: false, sfx: true, free: true, facing: 'user', camId: '' };
   const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY + '-act-settings') || '{}')); const saveS = () => localStorage.setItem(KEY + '-act-settings', JSON.stringify(S));
