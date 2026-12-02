@@ -40,53 +40,78 @@ const sword=box(0.03,0.75,0.015,M(0xb9c0c4,{metalness:.6,roughness:.3}));sword.p
 const cigar=box(0.012,0.012,0.09,M(0x5a3a22));cigar.position.set(0.03,-0.04,0.12);king.userData.head.add(cigar);
 const queen=person(0x1a1a1f,0xd4b23a);queen.position.set(-0.98,0,0);queen.rotation.y=Math.PI/2;
 const qc=crown.clone();queen.userData.head.add(qc);
+king.userData.head.remove(crown);sc.add(crown);crown.name='King\'s crown';   // the crown is posed in world space: it changes heads at the end
 const sceptre=cyl(0.012,0.012,0.6,M(0xd4b23a,{metalness:.5}));sceptre.position.set(0.25,1.15,0.05);queen.add(sceptre);
 const jack=person(0x1e4f9e,0xb3271f);jack.position.set(0.98,0,0);jack.rotation.y=-Math.PI/2;
 jester.name='Jester';king.name='King';queen.name='Queen';jack.name='Jack';   // names show in the camera-take tracking list
 const cap=cyl(0.12,0.12,0.03,M(0xb3271f));cap.position.y=0.09;jack.userData.head.add(cap);
 const arrow=cyl(0.008,0.008,0.7,M(0x8a6a3a));arrow.position.set(0.25,1.18,0.05);jack.add(arrow);
-// chips
+// chips: the Jester's four stacks, the King's three stacks, the pot
 const chipCols=[0xe8dfc8,0xb3271f,0x1e4f9e,0x111111];const stacks=[];
 for(let i=0;i<4;i++){const s=cyl(0.03,0.03,0.12+0.03*(i%2),M(chipCols[i]),16);stacks.push(s);sc.add(s)}
+const kStacks=[];for(let i=0;i<3;i++){const s=cyl(0.03,0.03,0.13+0.02*i,M(chipCols[(i+1)%4]),16);kStacks.push(s);sc.add(s)}
 const pot=[];for(let i=0;i<5;i++){const s=cyl(0.03,0.03,0.06+0.02*(i%3),M(chipCols[(i+1)%4]),16);s.position.set(-0.12+0.06*i,0.79,(i%2)*0.05-0.03);pot.push(s);sc.add(s)}
 // cards
 const backM=M(0x5a1f1a),kingM=M(0xd8d0bd),jokerM=M(0xd7e0c6);
 const card=(m)=>{const c=box(0.063,0.002,0.088,m);sc.add(c);return c};
-const kingCards=[0,1,2,3].map(()=>card(kingM));const kingPip=kingCards.map(c=>{const p=box(0.03,0.003,0.045,M(0x8e1d1d));c.add(p);return p});
+const kingCards=[0,1,2,3].map(()=>card(kingM));kingCards.forEach(c=>{const p=box(0.03,0.003,0.045,M(0x8e1d1d));c.add(p)});
 pot.forEach(c=>{c.name='Pot'});kingCards.forEach(c=>{c.name='King\'s cards'});
 const jokers=[0,1,2,3].map(()=>card(jokerM));jokers.forEach(c=>{const p=box(0.03,0.003,0.045,M(0x5c6b2e));c.add(p)});
 const fan=[0,1,2,3].map(()=>{const c=box(0.063,0.088,0.002,backM);sc.add(c);return c});
+// the Jack's and the Queen's hands (face down in front of them until they fold)
+const jackCards=[0,1].map(()=>card(backM)), queenCards=[0,1].map(()=>card(backM));
 // smoke
 const smoke=[];for(let i=0;i<14;i++){const s=new THREE.Mesh(new THREE.SphereGeometry(0.012,8,8),new THREE.MeshBasicMaterial({color:0xcfcfcf,transparent:true,opacity:.35}));sc.add(s);smoke.push(s)}
 const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
 const lerp=(a,b,k)=>a+(b-a)*k;
+// ONE TAKE (Tim, 3 Dec 2026: "make sure it has conflict and resolution"). Beats in seconds:
+// 0.3 Jester shoves all in | 3.6 the King calls (his chips in) | 5.0 the Jack folds, 5.6 the Queen folds |
+// 8.6 the King lays four Kings, smirks | 9.4 he reaches for the pot | 10.3 the Jester's hand lands on the pot (11.0 silence) |
+// 11.6 the Jester flicks his cards: four jokers, the fourth skids in at 13.3 | 13.6 the King's hand pulls back |
+// 15.2 the Jack's jaw drops | 15.5 the Jester rakes it all in | 17.4 he takes the King's crown and puts it on his own head (19.0)
 function pose(t){
- // jester stacks: in front of him (z .5) then pushed to centre, raked back at the end
- const push=ease((t-0.3)/0.8), rake=ease((t-17.6)/1.4);
- const out=push*(1-rake);
- stacks.forEach((s,i)=>{const x=-0.15+0.1*i;s.position.set(lerp(x,x*0.6,out),0.79+s.geometry.parameters.height/2-0.03,lerp(0.5,0.08+0.03*i,out))});
- pot.forEach((s,i)=>{s.position.z=lerp((i%2)*0.05-0.03,0.42,rake)});
- // jester arms: shove forward, then rake back
- const reach=Math.max(push*(1-ease((t-1.3)/0.6)),ease((t-17.2)/0.4)*(1-ease((t-18.9)/0.5)));
- jester.userData.armR.position.z=0.2+0.3*reach;jester.userData.armL.position.z=0.2+0.3*reach;
- jester.position.z=0.92-0.1*reach;
- // fan of cards at his chest; flicked out at ~11.7; back at chest by the end
- const fl=ease((t-11.6)/0.45);const back=ease((t-18.6)/0.7);
- fan.forEach((c,i)=>{const chestZ=0.7,chestY=1.02;const z=lerp(chestZ,-0.9,fl),y=lerp(chestY,0.95,fl)+Math.sin(fl*Math.PI)*0.18;
-  const vis=t<11.6||t>18.6;c.visible=vis||fl<1&&t<12.2;c.position.set(-0.05+0.033*i,vis&&back>0&&t>18.6?lerp(0.8,chestY,back):y,t>18.6?chestZ:z);c.rotation.set(-0.2-fl*1.2,0,(i-1.5)*0.18*(1-fl))});
- // king's hand of four Kings, fanned near his edge; lands at 8.6
+ const push=ease((t-0.3)/0.8), call=ease((t-3.6)/0.8), rake=ease((t-15.5)/1.4);
+ // the Jester's stacks: in front of him, shoved to the centre, raked back
+ stacks.forEach((s,i)=>{const x=-0.15+0.1*i, h=s.geometry.parameters.height;const zc=0.08+0.03*i;
+  s.position.set(lerp(lerp(x,x*0.6,push),x,rake),0.77+h/2,lerp(lerp(0.5,zc,push),0.5,rake))});
+ // the King's stacks: in front of him, pushed in when he calls, raked to the Jester
+ kStacks.forEach((s,i)=>{const x=-0.1+0.1*i, h=s.geometry.parameters.height;const z0=-0.5, zc=-0.12;
+  s.position.set(lerp(x,x*0.6,call)*(1-rake)+(0.25+0.07*i)*rake,0.77+h/2,lerp(lerp(z0,zc,call),0.45,rake))});
+ pot.forEach((s,i)=>{s.position.x=lerp(-0.12+0.06*i,-0.3+0.06*i,rake);s.position.z=lerp((i%2)*0.05-0.03,0.42,rake)});
+ // the Jester's arms: shove (0.3), hand on the pot (10.3 to 13.6), rake (15.5), reach for the crown (17.4)
+ const reach=Math.max(push*(1-ease((t-1.3)/0.6)), ease((t-10.1)/0.3)*(1-ease((t-13.4)/0.4)), ease((t-15.3)/0.3)*(1-ease((t-16.8)/0.4)));
+ const crownReach=ease((t-17.3)/0.4)*(1-ease((t-18.4)/0.5));
+ jester.userData.armR.position.z=0.2+0.3*Math.max(reach,crownReach);jester.userData.armL.position.z=0.2+0.3*reach;
+ jester.userData.armR.position.y=0.86+0.25*crownReach;
+ jester.position.z=0.92-0.1*reach-0.12*crownReach;
+ // his cards: fanned at his chest, flicked across at 11.6, gone
+ const fl=ease((t-11.6)/0.45);
+ fan.forEach((c,i)=>{const chestZ=0.7,chestY=1.02;const z=lerp(chestZ,0.25,fl),y=lerp(chestY,0.95,fl)+Math.sin(fl*Math.PI)*0.18;
+  c.visible=t<12.05;c.position.set(-0.05+0.033*i,y,z);c.rotation.set(-0.2-fl*1.2,0,(i-1.5)*0.18*(1-fl))});
+ // the Jack folds at 5.0, the Queen at 5.6: their two cards slide face down to the middle
+ const jf=ease((t-5.0)/0.4), qf=ease((t-5.6)/0.4);
+ jackCards.forEach((c,i)=>{c.position.set(lerp(0.62,0.12,jf)+0.02*i,0.765+0.002*i,lerp(-0.02+0.05*i,-0.3+0.04*i,jf));c.rotation.y=lerp(0,0.6+0.3*i,jf)});
+ queenCards.forEach((c,i)=>{c.position.set(lerp(-0.62,-0.12,qf)-0.02*i,0.765+0.002*i,lerp(-0.02+0.05*i,-0.32+0.05*i,qf));c.rotation.y=lerp(0,-0.5-0.3*i,qf)});
+ // the King's four Kings land at 8.6, near his edge
  const kl=ease((t-8.6)/0.35);
- kingCards.forEach((c,i)=>{c.visible=t>=8.55;c.position.set(-0.11+0.075*i,0.765,lerp(-0.7,-0.25,kl));c.rotation.y=(i-1.5)*0.12})
- // jokers: three by 13.0, fourth skids in at 13.3; raked back at the end
- jokers.forEach((c,i)=>{c.visible=t>=12.05&&t<19.1;const sk=i===3?ease((t-13.0)/0.3):1;c.position.set(-0.11+0.075*i+(1-sk)*0.25,0.765,lerp(0.22,0.6,rake));c.visible=c.visible&&(i<3||t>=13.0)});
- // heads and small acting
- const kh=king.userData.head;kh.rotation.x=0;king.position.z=-0.92-0.08*ease((t-10.1)/0.8);
+ kingCards.forEach((c,i)=>{c.visible=t>=8.55;c.position.set(-0.11+0.075*i,0.765,lerp(-0.7,-0.25,kl));c.rotation.y=(i-1.5)*0.12});
+ // the jokers: three by 13.0, the fourth skids in at 13.3; raked with the pot
+ jokers.forEach((c,i)=>{const sk=i===3?ease((t-13.0)/0.3):1;c.visible=t>=12.05&&(i<3||t>=13.0)&&t<17.0;c.position.set(-0.11+0.075*i+(1-sk)*0.25,0.765,lerp(0.22,0.6,rake))});
+ // the King: calls (leans in), smirks back, reaches for the pot (9.4), is stopped, pulls back (13.6), sits frozen
+ const kReach=ease((t-9.4)/0.7)*(1-ease((t-13.6)/0.6));
+ king.userData.armR.position.z=0.2+0.3*Math.max(call*(1-ease((t-4.6)/0.5)),kReach);king.userData.armL.position.z=0.2+0.3*call*(1-ease((t-4.6)/0.5));
+ king.position.z=-0.92+0.08*kReach-0.06*ease((t-8.9)/0.5)*(1-ease((t-9.4)/0.3));
+ const kh=king.userData.head;kh.rotation.x=t>13.6?0.12*ease((t-13.6)/0.5):0;
+ // the crown: on the King's head, then lifted across and set on the Jester's hood (17.4 to 19.0)
+ const cm=ease((t-17.6)/1.2);const kp=[0,1.36+0.11,king.position.z],jp=[0,1.36+0.2,jester.position.z];
+ crown.position.set(0,lerp(kp[1],jp[1],cm)+Math.sin(cm*Math.PI)*0.25,lerp(kp[2],jp[2],cm));crown.rotation.y=cm*Math.PI;
+ // small acting
  queen.userData.head.rotation.y=t>3.2&&t<4.5?-0.35*ease((t-3.2)/0.6):t>=4.5?-0.35:0;
  jack.userData.head.rotation.y=t>4.9&&t<6?0.4*ease((t-4.9)/0.5):t>=6?0.4:0;
  jack.userData.head.rotation.x=t>15?-0.15*ease((t-15.2)/0.8):0;
  jester.userData.head.scale.y=(t>7.1&&t<7.25)?0.96:1;
- // smoke rising from the cigar and ashtray
- smoke.forEach((s,i)=>{const ph=((t*0.25+i/smoke.length)%1);const src=i%2?[0.42,0.8,-0.38]:[0.03,1.32,-0.8];s.position.set(src[0]+Math.sin(ph*6+i)*0.03,src[1]+ph*0.5,src[2]+0.02*Math.cos(i));s.material.opacity=0.35*(1-ph)});
+ // smoke rising from the cigar and the ashtray
+ smoke.forEach((s,i)=>{const ph=((t*0.25+i/smoke.length)%1);const src=i%2?[0.42,0.8,-0.38]:[0.03,1.32,king.position.z+0.12];s.position.set(src[0]+Math.sin(ph*6+i)*0.03,src[1]+ph*0.5,src[2]+0.02*Math.cos(i));s.material.opacity=0.35*(1-ph)});
 }
 
   return (s, t, f) => pose(f / 24);

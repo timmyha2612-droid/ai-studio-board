@@ -4,7 +4,7 @@
 // same as the old 11-shot board (kept in shots_multi_11.js): every beat in scene.js happens at the same second.
 // Camera keys: [time 0..1 of the shot, position, target, lens mm]. timed: true = each key lands at its own time.
 // Seated layout: Jester at +z facing the King at -z; Queen at -x facing +x; Jack at +x facing -x; the lamp over the centre.
-window.PROJECT = { key: "poker-night", title: "Poker Night", phoneUrl: "https://timmyha2612-droid.github.io/ai-studio-board/p/poker-night/previz/index.html", sub: "One take, 19.5 s at 24 fps, 9:16. Grey-box previz: camera, blocking and story only. The camera circles the table once and lands back on its first frame, so it loops." };
+window.PROJECT = { key: "poker-night", title: "Poker Night", phoneUrl: "https://timmyha2612-droid.github.io/ai-studio-board/p/poker-night/previz/index.html", sub: "One take, 19.5 s at 24 fps, 9:16. Grey-box previz: camera, blocking and story only. The Jester goes all in, the King calls and shows four Kings, the Jester shows four jokers, rakes the pot and takes the crown." };
 window.SCENES = {
   room: { place: "INT. BACK ROOM, early 1900s", time: "Night", mood: "tense, smoky, still",
           blocking: "Jester at the near end, King across under the lamp; Queen frame left; Jack frame right; all seated, the pot in the centre",
@@ -14,37 +14,27 @@ window.SCENES = {
 const T = s => +(s / 19.5).toFixed(4);   // seconds -> 0..1 of the take
 window.SHOTS = [
   { id: "1", f: [0, 468], scene: "room", timed: true,
-    purpose: "ONE TAKE: the Jester shoves all in; the camera circles the table past the Queen and the King, rises over the felt for the flick and the four jokers, drops to the Jack's dropped jaw and lands back over the King's shoulder as the Jester rakes it all in (loops)",
-    size_angle: "MS to MCU, low over the felt, one rise to a high angle", move: "slow continuous orbit, clockwise seen from above, one rise and fall", pov: "objective, starts and ends OTS of the King",
-    composition: "each beat framed as it happens; the lamp stays in or near the top of frame",
+    purpose: "ONE TAKE. Conflict: the Jester goes all in, the King calls, the others fold, the King shows four Kings and reaches for the pot. Resolution: the Jester stops his hand, shows four jokers, rakes it all in and puts the King's crown on his own head",
+    size_angle: "high wide four-shot over the Queen's shoulder, creeping to a medium on the King, one tilt to the felt", move: "one slow creep in, one tilt down and up, one ease out", pov: "objective, over the Queen's shoulder",
+    composition: "all four faces and the felt readable from one side; the King left of centre facing camera, the Jester right in three-quarter; the lamp at the top of frame",
     beats: [
-      [0.0, "OTS of the King on the Jester. 0.3 to 1.1 s he shoves all his stacks into the pot"],
-      [2.7, "drift right past the King's sword shoulder"],
-      [3.8, "over the Jack's shoulder: the Queen's eyes slide from the pot to the Jester (3.2 to 4.5 s)"],
-      [5.3, "past the Jack, the whole table in frame"],
-      [6.9, "behind the Jester's shoulder: the King, cigar smoke"],
-      [8.3, "tilt down to the felt: the King's four Kings land in a fan (8.6 s)"],
-      [9.7, "back up to the King: he sits back, smirking (10.1 to 10.9 s). Sound cuts out at 11.0 s"],
-      [11.3, "rise over the Jester's head: he flicks his cards across (11.6 s)"],
-      [13.0, "high over the felt: four jokers, the fourth skids in at 13.3 s"],
-      [14.6, "drop behind the Queen: the royals frozen, the Jack's jaw drops (15.2 s)"],
-      [17.0, "round behind the King again: the Jester rakes the pot and the jokers back (17.2 to 19.1 s)"],
-      [19.5, "the first frame again, so it loops"],
+      [0.3, "the Jester shoves all in"],
+      [3.6, "the King calls: his chips into the pot"],
+      [5.0, "the Jack folds; 5.6 the Queen folds"],
+      [8.6, "the King lays down four Kings and smirks"],
+      [9.4, "he reaches for the pot"],
+      [10.3, "the Jester's hand lands on the pot. 11.0 s: silence"],
+      [11.6, "the Jester flicks his cards: four jokers, the fourth skids in at 13.3 s"],
+      [13.6, "the King's hand pulls back; 15.2 s the Jack's jaw drops"],
+      [15.5, "the Jester rakes it all in"],
+      [17.4, "he lifts the King's crown and sets it on his own hood (19.0 s)"],
     ],
     cam: [
-      [T(0.0),  [-0.48, 1.30, -1.42], [0.00, 1.15, 0.85], 45],
-      [T(1.8),  [-0.42, 1.28, -1.34], [0.00, 1.15, 0.85], 50],
-      [T(2.7),  [ 0.62, 1.40, -1.72], [-0.30, 1.15, 0.20], 40],
-      [T(3.8),  [ 1.40, 1.30, -0.80], [-0.95, 1.33, 0.00], 55],
-      [T(5.3),  [ 1.75, 1.38,  0.62], [-0.30, 1.15, -0.40], 36],
-      [T(6.9),  [ 0.40, 1.34,  1.55], [0.00, 1.32, -0.92], 60],
-      [T(8.3),  [ 0.30, 1.48,  1.30], [0.00, 0.80, -0.30], 45],
-      [T(9.7),  [ 0.28, 1.40,  1.42], [0.00, 1.32, -0.98], 70],
-      [T(11.3), [ 0.12, 1.85,  0.85], [0.00, 0.80, 0.15], 35],
-      [T(13.0), [ 0.02, 1.95,  0.70], [0.00, 0.77, 0.22], 32],
-      [T(14.6), [-1.55, 1.42,  0.80], [0.95, 1.30, 0.00], 50],
-      [T(15.8), [-1.70, 1.32, -0.45], [0.30, 1.15, 0.20], 40],
-      [T(17.0), [-0.58, 1.30, -1.45], [0.00, 1.15, 0.85], 45],
-      [T(19.5), [-0.48, 1.30, -1.42], [0.00, 1.15, 0.85], 45],
+      [T(0.0),  [-1.55, 1.62,  0.70], [0.05, 0.95,  0.00], 30],
+      [T(5.5),  [-1.42, 1.56,  0.63], [0.05, 1.00, -0.05], 33],
+      [T(9.8),  [-1.28, 1.48,  0.52], [0.00, 1.15, -0.35], 42],
+      [T(12.8), [-1.24, 1.62,  0.55], [0.00, 0.78,  0.12], 40],
+      [T(15.0), [-1.24, 1.46,  0.52], [0.00, 1.22, -0.55], 46],
+      [T(19.5), [-1.48, 1.52,  0.72], [0.00, 1.20,  0.20], 34],
     ], act: {} },
 ];
