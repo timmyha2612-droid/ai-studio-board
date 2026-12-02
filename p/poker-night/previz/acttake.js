@@ -79,6 +79,16 @@ function room() {
     .act-set { display:grid; grid-template-columns:1fr auto; gap:14px 12px; align-items:center; padding:6px 2px 10px; }
     .act-set select { background:#2a2a2d; color:#f2f0ed; border:0; border-radius:8px; padding:6px 8px; font:inherit; }
     .act-set input[type=checkbox] { width:22px; height:22px; accent-color:#ffd60a; } .act-set input[type=range] { accent-color:#ffd60a; }
+    .act, .act button { touch-action:manipulation; } .act-sheet > div { touch-action:pan-y; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+    /* phone: thumb-sized controls (Tim: "the button is still kinda hard to interact") */
+    body.phone .act { --dock:270px; } body.phone .act-vf { border-radius:0 0 18px 18px; margin-top:0; padding-top:0; }
+    body.phone .act-top { padding:max(10px, env(safe-area-inset-top)) 10px 12px; }
+    body.phone .act-ico { width:48px; height:48px; font-size:22px; } body.phone .act-pill { height:48px; border-radius:24px; font-size:15px; }
+    body.phone .act-pip { top:calc(max(10px, env(safe-area-inset-top)) + 58px); width:30%; } body.phone .act-state { top:calc(max(10px, env(safe-area-inset-top)) + 58px); font-size:14px; }
+    body.phone .act-rec { width:88px; height:88px; } body.phone .act-side-b { font-size:13px; gap:6px; } body.phone .act-side-b .act-ico { width:56px; height:56px; }
+    body.phone .act-brief { font-size:15px; } body.phone .act-b { height:56px; font-size:17px; border-radius:14px; }
+    body.phone .act-chip { padding:10px 14px; font-size:15px; } body.phone .act-strip { height:60px; } body.phone .act-strip .h { width:28px; }
+    body.phone .act-shot { padding:14px 10px; font-size:16px; } body.phone .act-set { font-size:16px; gap:18px 12px; } body.phone .act-msg { font-size:13px; }
   `; document.head.appendChild(css);
 
   const el = $('div', 'act'); el.innerHTML = `
@@ -212,7 +222,10 @@ function room() {
     if (!st.open && viewSel) { viewSel.value = 'takes'; viewSel.dispatchEvent(new Event('change')); const sh = SH.find(x => x.id === id); if (sh && window.__seek) window.__seek(sh.f[0]); } return where; };
   // phone: the take goes to the computer over the phone link (and is saved there); not linked: saved on the phone
   const toComputer = async (id, name, blob, off) => { const e = /mp4/.test(blob.type) ? 'mp4' : 'webm';
-    if (!(window.__phoneLinked && window.__phoneLinked())) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${name}.${e}`; a.click(); return `this phone (not linked to the computer) as ${name}.${e}`; }
+    if (!(window.__phoneLinked && window.__phoneLinked())) {   // not linked: share sheet (Save Video, AirDrop) where the phone has one, otherwise a download
+      const f = new File([blob], `${name}.${e}`, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); return `this phone (${name}.${e})`; } catch (x) { if (x.name === 'AbortError') throw new Error('not saved (share closed)'); } }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${name}.${e}`; a.click(); return `this phone as ${name}.${e}`; }
     msg(`Sending to the computer (${(blob.size / 1e6).toFixed(1)} MB)...`);
     const reply = new Promise((res, rej) => { window.__actReply = res; setTimeout(() => rej(new Error('the computer did not answer')), 120000); });
     window.__phoneSend({ t: 'act', id, name, ext: e, off, buf: await blob.arrayBuffer() }); const m = await reply; window.__actReply = null;
@@ -261,7 +274,8 @@ function room() {
   const open = async () => { if (!mime) return alert('This browser cannot record video. Use Chrome.'); window.__stopPlay && window.__stopPlay(); window.__actOpen = st.open = true; el.classList.add('show');
     const id = window.__th ? window.__th.active : window.__shotAt(window.__frameNow ? window.__frameNow() : 0).id; st.idx = Math.max(0, SH.findIndex(s => s.id === id));
     sheet(null); msg('Rehearse with the board (top right), then tap the red button.'); setShot(st.idx); await startCam(); st.raf = requestAnimationFrame(tick); };
-  const close = () => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); window.__actOpen = st.open = false; el.classList.remove('show'); cancelAnimationFrame(st.raf); takeV.pause(); stopCam();
+  const close = () => { if (PHONE && window.__actFromHome && window.__phoneHome) { window.__actFromHome = false; setTimeout(window.__phoneHome, 0); }
+    if (st.phase === 'count' || st.phase === 'rec') stopRec(true); window.__actOpen = st.open = false; el.classList.remove('show'); cancelAnimationFrame(st.raf); takeV.pause(); stopCam();
     if (keptNow && viewSel && [...viewSel.options].some(o => o.value === 'takes')) { keptNow = false; viewSel.value = 'takes'; viewSel.dispatchEvent(new Event('change')); }   // back on the board: your takes are cut in
     window.__seek && window.__seek(shot().f[0]); };
   // ---------- "my takes" view (Tim, 2 Dec 2026): kept takes are stored in this browser and cut into the board's timeline on their shots ----------
