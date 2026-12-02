@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poker Night board</title>
+<style>
+/* VOICE: a director's previz monitor, calm and exact.
+   IDEA: the 3D board is the picture; a slate under it says what each shot is for.
+   PICTURE: the 9:16 Three.js board, big, with a shot strip you can tap.
+   COLOUR and TYPE: felt green and tungsten amber on near-black; Red Hat Display and Text.
+   LAYOUT: board left, slate and shot list right; stacked on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#efece6,#0d0f0e);--panel:light-dark(#ffffff,#161a18);--ink:light-dark(#141614,#ecebe6);--mute:light-dark(#5b605c,#9ba39d);--felt:#1f5a3f;--amber:#f0a83a;--line:light-dark(#d8d4cc,#2a302d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1{font:700 clamp(26px,3.4vw,38px)/1.05 "Red Hat Display",system-ui,sans-serif;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 18px;font-size:15px}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,40px) max(4vw,14px)}
+.grid{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:clamp(18px,3vw,36px);align-items:start}
+.stage{position:relative;aspect-ratio:9/16;width:100%;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.safe{position:absolute;left:0;top:11.46%;width:88.9%;height:66.67%;border:1px dashed rgba(240,168,58,.55);pointer-events:none;display:none}
+.stage.showsafe .safe{display:block}
+.tc{position:absolute;left:10px;top:10px;font:600 13px/1 "Red Hat Text",sans-serif;color:#fff;background:rgba(0,0,0,.5);padding:6px 8px;border-radius:6px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+button,.tog{font:600 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.main{background:var(--felt);color:#fff;border-color:var(--felt)}
+button:focus-visible,.tog:focus-within{outline:3px solid var(--amber);outline-offset:2px}
+.tog{display:inline-flex;align-items:center;gap:8px;font-weight:500}
+.tog input{width:18px;height:18px}
+.bar{position:relative;height:44px;margin-top:10px;display:flex;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.bar button{border:0;border-radius:0;min-height:44px;padding:0;font-size:12px;border-right:1px solid var(--line);background:var(--panel)}
+.bar button.on{background:var(--amber);color:#141614}
+.head{position:absolute;top:0;bottom:0;width:2px;background:var(--felt);pointer-events:none}
+.slate{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.slate .id{font:700 32px/1 "Red Hat Display",sans-serif;color:var(--felt)}
+.slate .meta{color:var(--mute);font-size:14px;margin:6px 0 10px}
+.slate p{margin:0 0 8px}
+table{width:100%;border-collapse:collapse;margin-top:18px;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600}
+td.n{text-align:right;white-space:nowrap}
+tr.on td{background:color-mix(in srgb,var(--amber) 18%,transparent)}
+tr{cursor:pointer}
+.note{color:var(--mute);font-size:13px;margin-top:14px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.stage{max-width:430px;margin:0 auto}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}}
+@media(prefers-reduced-motion:reduce){.head{transition:none}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="wrap">
+<h1><span id="ttl">Poker Night</span>: the 3D board</h1>
+<p class="sub">19.5 s, 9:16, 11 shots. Camera, framing, blocking and timing only; the look comes later from the character sheets.</p>
+<div class="grid">
+  <div>
+    <div class="stage" id="stage"><div class="safe"></div><div class="tc" id="tc">S010 0.0 s</div></div>
+    <div class="ctrl">
+      <button class="main" id="play">Pause</button>
+      <button id="prev" aria-label="Previous shot">Prev</button>
+      <button id="next" aria-label="Next shot">Next</button>
+      <label class="tog"><input type="checkbox" id="grey"> Camera-only grey</label>
+      <a class="tog" href="phonecam.html" style="text-decoration:none">Phone camera</a>
+      <label class="tog"><input type="checkbox" id="safe"> Safe area</label>
+    </div>
+    <div class="bar" id="bar"><div class="head" id="head"></div></div>
+  </div>
+  <div>
+    <div class="slate" id="slate"></div>
+    <table class="stack" id="list"><thead><tr><th>Shot</th><th>Time</th><th>Size, move</th><th>What it's for</th></tr></thead><tbody></tbody></table>
+    <p class="note">Markers stand in for the characters: green-and-mustard is the Jester, red the King, black the Queen, blue the Jack. Grey mode is the camera-only pass that goes to the video model. Inserts show the card faces as plain tiles; the real faces come from the locked card elements.</p>
+  </div>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="scene.js"></script>
+<script src="camera-takes.js"></script>
+<script>
+{
+const B=BoardScene();const {SHOTS,T,pose,shotAt,mats,spot,ease,lerp}=B;const sc=B.scene;
+document.getElementById('ttl').textContent=B.title||'Board';document.title=(B.title||'Board')+' board';
+const stage=document.getElementById('stage'),tcEl=document.getElementById('tc');
+const r=new THREE.WebGLRenderer({antialias:true});r.setPixelRatio(Math.min(2,devicePixelRatio));r.shadowMap.enabled=true;
+stage.prepend(r.domElement);
+const cam=new THREE.PerspectiveCamera(30,9/16,0.02,30);
+let TAKES={};try{TAKES=JSON.parse(localStorage.getItem('board.camtakes.'+(B.key||'scene'))||'{}')}catch(e){}
+if(window.CAM_TAKES)Object.assign(TAKES,window.CAM_TAKES);
+function takePose(s,t){const tk=TAKES[s.id];if(!tk||!tk.frames||!tk.frames.length)return null;const lt=t-s.t0+(tk.offset||0);let f=tk.frames;let i=0;while(i<f.length-1&&f[i+1][0]<=lt)i++;return f[i]}
+const v=new THREE.Vector3();
+function frame(t){
+ pose(t);const s=shotAt(t);let c=s.cam;let k=0;const tp=takePose(s,t);
+ if(tp){cam.position.set(tp[1],tp[2],tp[3]);cam.quaternion.set(tp[4],tp[5],tp[6],tp[7]);cam.fov=tp[8];cam.updateProjectionMatrix();r.render(sc,cam);tcEl.textContent=s.id+'  '+t.toFixed(1)+' s  (phone take)';return s}
+ if(s.cam2){k=ease((t-s.t0)/(s.t1-s.t0));}
+ const p=s.cam2?c.p.map((x,i)=>lerp(x,s.cam2.p[i],k)):c.p, l=s.cam2?c.l.map((x,i)=>lerp(x,s.cam2.l[i],k)):c.l, f=s.cam2?lerp(c.f,s.cam2.f,k):c.f;
+ cam.position.set(p[0],p[1],p[2]);cam.up.set(c.top?0:0,c.top?0:1,c.top?-1:0);cam.fov=f;cam.updateProjectionMatrix();cam.lookAt(l[0],l[1],l[2]);
+ r.render(sc,cam);
+ tcEl.textContent=s.id+'  '+t.toFixed(1)+' s';
+ return s;
+}
+// UI
+const bar=document.getElementById('bar'),head=document.getElementById('head'),slate=document.getElementById('slate'),tb=document.querySelector('#list tbody');
+SHOTS.forEach((s,i)=>{const b=document.createElement('button');b.style.flex=(s.t1-s.t0)+' 1 0';b.textContent=s.id.slice(1);b.setAttribute('aria-label','Go to '+s.id);b.onclick=()=>seek(s.t0+0.001);bar.appendChild(b);s.btn=b;
+ const tr=document.createElement('tr');tr.innerHTML='<td></td><td class="n"></td><td></td><td></td>';const td=tr.children;td[0].textContent=s.id;td[1].textContent=s.t0.toFixed(1)+' to '+s.t1.toFixed(1)+' s';td[2].textContent=s.size+', '+s.move;td[3].textContent=s.why;tr.onclick=()=>seek(s.t0+0.001);tb.appendChild(tr);s.row=tr});
+let t=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,last=performance.now(),cur=null;
+const playBtn=document.getElementById('play');playBtn.textContent=playing?'Pause':'Play';
+function showSlate(s){if(cur===s)return;cur=s;SHOTS.forEach(x=>{x.btn.classList.toggle('on',x===s);x.row.classList.toggle('on',x===s)});
+ slate.innerHTML='<div class="id"></div><div class="meta"></div><p></p>';slate.children[0].textContent=s.id;slate.children[1].textContent=s.t0.toFixed(1)+' to '+s.t1.toFixed(1)+' s  ·  '+(s.t1-s.t0).toFixed(1)+' s  ·  '+s.size+'  ·  '+s.move;slate.children[2].textContent=s.why}
+function seek(x){t=Math.max(0,Math.min(T-0.001,x));draw()}
+function draw(){const s=frame(t);showSlate(s);head.style.left=(t/T*100)+'%'}
+function size(){const w=stage.clientWidth,h=stage.clientHeight;r.setSize(w,h,false);draw()}
+new ResizeObserver(size).observe(stage);
+function tick(now){const dt=Math.min(0.1,(now-last)/1000);last=now;if(playing){t=(t+dt)%T;draw()}requestAnimationFrame(tick)}
+requestAnimationFrame(tick);
+playBtn.onclick=()=>{playing=!playing;playBtn.textContent=playing?'Pause':'Play'};
+document.getElementById('prev').onclick=()=>{const i=SHOTS.indexOf(shotAt(t));seek(SHOTS[Math.max(0,i-1)].t0+0.001)};
+document.getElementById('next').onclick=()=>{const i=SHOTS.indexOf(shotAt(t));seek(SHOTS[Math.min(SHOTS.length-1,i+1)].t0+0.001)};
+document.getElementById('safe').onchange=e=>stage.classList.toggle('showsafe',e.target.checked);
+document.getElementById('grey').onchange=e=>{const g=e.target.checked;mats.forEach(m=>m.color.setHex(g?0x8a8a8a:m.userData.c));sc.background.setHex(g?0x6e6e6e:0x07080a);spot.color.setHex(g?0xffffff:0xffb866);draw()};
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')document.getElementById('next').click();if(e.key==='ArrowLeft')document.getElementById('prev').click();if(e.key===' '){e.preventDefault();playBtn.click()}});
+size();
+}
+</script>
+</body>
+</html>

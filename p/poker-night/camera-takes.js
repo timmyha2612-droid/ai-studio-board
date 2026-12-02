@@ -1,0 +1,1 @@
+window.CAM_TAKES={};
