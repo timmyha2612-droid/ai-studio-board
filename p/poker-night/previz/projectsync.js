@@ -4,7 +4,7 @@
 // localhost:8765 or the GitHub Pages copy) loads it and saves to it. The phone gets what it needs from the computer over its link.
 // Without the helper the board works as before, saved in this browser only; the status line under the shot card says which.
 // Camera keyframes are read from and written to the editor (?edit) only; other pages keep the server's copy as it is.
-const qs = new URLSearchParams(location.search); if (qs.get('phone')) throw 0;   // the phone page never saves to the project
+const qs = new URLSearchParams(location.search); if (qs.get('phone')) { window.__srvUp = false; throw 0; }   // the phone page never saves to the project
 const P = window.PROJECT || {}, KEY = P.key || 'previz', SRV = window.__SRV;
 const LS = { durations: KEY + '-durations', picks: KEY + '-shot-picks', bases: KEY + '-shot-base', kept: KEY + '-act-kept' };
 const STAMP = KEY + '-sync-stamp', PENDING = KEY + '-sync-cams';
@@ -22,6 +22,7 @@ const v = () => window.__th && window.__thExport ? window.__thExport().v : null;
 
 (async () => {
   const s = await get();
+  window.__srvUp = !!s;   // the other parts of the board (Keep, Render MP4) only call the helper when this is true
   if (!s) { status('<span style="color:#8b8a88">○ Saved in this browser only. Double-click <b>Start board.command</b> in the board folder to save to the project.</span>'); return; }
   const local = readLS(), localStamp = +(localStorage.getItem(STAMP) || 0), d = s.data || {};
   // 1. the server is newer: bring its work into this browser (lengths, picks and takes need a reload to show; cameras do not)

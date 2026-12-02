@@ -256,6 +256,7 @@ addEventListener('keydown', e => { if (e.key !== 'l' && e.key !== 'L') return; c
     try { const r = new Recorder(R.getContext(), { name, frameRate: 24, download: false, extension: 'mp4', encoder: new Encoders.WebCodecsEncoder() });
       await r.start({ initOnly: true }); for (let n = 0; n < 96; n++) { window.__clipFrame(String(id), n, clay); await r.step(); if (n % 8 === 0) rec.textContent = `Rendering ${n}/96`; }
       const buf = await r.stop(); const blob = buf instanceof Blob ? buf : new Blob([Array.isArray(buf) ? buf[0] : buf], { type: 'video/mp4' });
+      if (!window.__srvUp) throw new Error('fetch: the board helper is not running (Start board.command)');
       const res = await fetch(`${window.__SRV}/mp4/${name}.mp4`, { method: 'POST', body: blob }); if (!res.ok) throw new Error('receiver said ' + res.status);
       return await res.text();
     } finally { R.setSize(W, Hh, false); window.__camonly = false; window.__thBusy = false; draw(); rec.textContent = 'Render MP4'; } };

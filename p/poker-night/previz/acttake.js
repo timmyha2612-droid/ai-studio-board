@@ -8,7 +8,7 @@
 // video of the same length and timing as the shot's board clip, saved as <project>_S<shot>_act_t<n>: into render/acting/ when the
 // page runs locally with tools/mp4_sink.py, otherwise as a browser download. Keys: R record or retake, Enter keep, arrows change
 // shot, Esc close. Kept takes also stay in this browser: the view menu's "my takes" plays the board with them cut in. The picture is saved as you see it (mirrored by default, so screen direction matches the board).
-const wait = f => new Promise(r => { const t = setInterval(() => { const v = f(); if (v) { clearInterval(t); r(v); } }, 50); });
+const wait = (f, max) => new Promise(r => { const t0 = Date.now(), t = setInterval(() => { const v = f(); if (v || (max && Date.now() - t0 > max)) { clearInterval(t); r(v); } }, 50); });
 const PHONE = !!new URLSearchParams(location.search).get('phone');
 await wait(() => window.__clipFrame && window.__ready); await window.__ready; room();
 
@@ -167,7 +167,9 @@ function room() {
 
   // computer: into the project folder through the board helper, or a download when it is not running; then into "my takes"
   async function deliver(id, name, blob, off) { const e = /mp4/.test(blob.type) ? 'mp4' : 'webm'; let where = '', file = `${name}.${e}`;
-    try { const r = await fetch(`${window.__SRV}/act/${name}.${e}`, { method: 'POST', body: blob }); if (r.ok) { file = await r.text(); where = 'the project: ' + file; } } catch (x) {}
+    await wait(() => window.__srvUp !== undefined, 4000);   // the project check runs on load
+    if (window.__srvUp) { const c = new AbortController(), tm = setTimeout(() => c.abort(), 60000);
+      try { const r = await fetch(`${window.__SRV}/act/${name}.${e}`, { method: 'POST', body: blob, signal: c.signal }); if (r.ok) { file = await r.text(); where = 'the project: ' + file; } } catch (x) {} clearTimeout(tm); }
     if (!where) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; a.click(); where = `your Downloads folder as ${file}`; }
     keptNow = true; store(id, blob); kept[id] = { file, off }; saveKept(); return where; }
   window.__actReceive = async (id, name, ext, buf, off) => { const where = await deliver(id, name, new Blob([buf], { type: ext === 'mp4' ? 'video/mp4' : 'video/webm' }), off);
@@ -235,7 +237,7 @@ function room() {
     try { const d = await idb(), c = d.transaction('takes').objectStore('takes').openCursor(); c.onsuccess = () => { const cur = c.result; if (!cur) return; if (String(cur.key).startsWith(KEY + ':')) addVid(String(cur.key).slice(KEY.length + 1), cur.value); cur.continue(); }; } catch (e) {}
     // takes kept in another browser on this Mac (or sent from the phone): fetched from the project
     setTimeout(async () => { for (const id in kept) { const k = kept[id], file = typeof k === 'object' ? k.file : k; if (vids[id] || !/^render\//.test(file)) continue;
-        try { const r = await fetch(`${window.__SRV}/${file}`); if (r.ok) store(id, await r.blob()); } catch (e) {} } }, 1500);
+        if (window.__srvUp) try { const r = await fetch(`${window.__SRV}/${file}`); if (r.ok) store(id, await r.blob()); } catch (e) {} } }, 4000);
     let lastF = -1, moved = 0;
     const viewTick = now => { const on = viewSel && viewSel.value === 'takes' && !st.open && !(window.__live && window.__live.id), f = window.__frameNow(), s = on ? window.__shotAt(f) : null, v = s && vids[s.id];
       for (const id in vids) if (vids[id] !== v && vids[id].style.display !== 'none') { vids[id].style.display = 'none'; vids[id].pause(); }
