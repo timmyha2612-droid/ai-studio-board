@@ -88,6 +88,21 @@ function room() {
     body.phone .act-rec { width:88px; height:88px; } body.phone .act-side-b { font-size:13px; gap:6px; } body.phone .act-side-b .act-ico { width:56px; height:56px; }
     body.phone .act-brief { font-size:15px; } body.phone .act-b { height:56px; font-size:17px; border-radius:14px; }
     body.phone .act-chip { padding:10px 14px; font-size:15px; } body.phone .act-strip { height:60px; } body.phone .act-strip .h { width:28px; }
+    /* computer (Tim, 2 Dec 2026: "why the macbook is using the phone version too"): wide layout. The board large beside you to
+       compare, your frame in the middle, and a side panel with the shot list, the controls and the cut */
+    .act-desk { display:grid; grid-template-columns:auto auto minmax(320px, 400px); gap:22px; height:100vh; width:100%; padding:20px; box-sizing:border-box; align-items:start; justify-content:center; }
+    .act-desk .act-vf { width:auto; height:calc(100vh - 40px); margin:0; border-radius:12px; }
+    .act-desk .act-pip, .act-desk .act-pill { display:none; }
+    .act-ref { display:flex; flex-direction:column; gap:8px; } .act-ref canvas { height:calc((100vh - 40px) * 0.62); aspect-ratio:9 / 16; border-radius:10px; background:#111; display:block; }
+    .act-ref .act-time { height:6px; border-radius:3px; } .act-ref .act-dim { max-width:calc((100vh - 40px) * 0.62 * 0.5625); }
+    .act-side { display:flex; flex-direction:column; gap:14px; height:calc(100vh - 40px); min-height:0; }
+    .act-side .act-top { position:static; background:none; padding:0; }
+    .act-side .act-top .act-ico { width:40px; height:40px; background:#2a2a2d; } .act-side h2 { margin:0; font-size:17px; flex:1; }
+    .act-side .shots2 { flex:1 1 auto; min-height:120px; overflow:auto; background:#121214; border-radius:12px; padding:4px; }
+    .act-side .act-shot { padding:8px 10px; font-size:13px; }
+    .act-side .act-dock { width:auto; min-height:0; padding:0; flex:none; }
+    .act-side .act-brief { text-align:left; white-space:normal; } .act-side .act-brief small { display:block; } .act-side .act-brief::after { content:''; }
+    .act-side .act-rec { width:72px; height:72px; }
     body.phone .act-shot { padding:14px 10px; font-size:16px; } body.phone .act-set { font-size:16px; gap:18px 12px; } body.phone .act-msg { font-size:13px; }
   `; document.head.appendChild(css);
 
@@ -126,6 +141,13 @@ function room() {
         <span>Beeps (countdown, start, end)</span><input type="checkbox" data-s="sfx">
       </div><div class="act-dim">A kept take is a 9:16 video in time with the board, the motion and performance reference for this shot.</div></div></div>`;
   document.body.appendChild(el);
+  if (!PHONE) { const desk = $('div', 'act-desk'), ref = $('div', 'act-ref'), side = $('div', 'act-side');
+    ref.innerHTML = `<canvas class="copy2" width="360" height="640"></canvas><div class="act-time"><div class="slot2 slot-x"></div><div class="head2"></div></div>
+      <div class="act-dim">The board for this shot. The red part of the bar is what the cut uses: land the key moment there.</div>`;
+    ref.querySelector('.slot2').style.cssText = 'position:absolute;top:0;bottom:0;background:#ff3b30'; ref.querySelector('.head2').style.cssText = 'position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff';
+    const top = el.querySelector('.act-top'); top.insertAdjacentHTML('afterbegin', '<h2>Act the shot</h2>'); top.appendChild(top.querySelector('[data-a=close]'));
+    side.append(top, $('div', 'shots2'), el.querySelector('.act-dock'));
+    desk.append(ref, el.querySelector('.act-vf'), side); el.prepend(desk); }
   const q = s => el.querySelector(s), live = q('.live'), lctx = live.getContext('2d'), takeV = q('.take'), ghost = q('.ghost'), gctx = ghost.getContext('2d'), copy = q('.copy'), cctx = copy.getContext('2d');
   const badge = q('.badge'), countEl = q('.count'), errEl = q('.err'), msg = t => { q('.msg').innerHTML = t; };
   const board = document.getElementById('c'), cam = document.createElement('video'); cam.playsInline = true; cam.muted = true;
@@ -149,6 +171,7 @@ function room() {
     q('.ttl').textContent = `#${s.id}`; q('.sub').textContent = s.size_angle + (kept[s.id] ? '  ✓' : '');
     q('.what').textContent = s.purpose.replace(/^S\d+\s*/, ''); q('.blocking').textContent = [sc.blocking && 'Blocking: ' + sc.blocking, sc.mood && 'Mood: ' + sc.mood].filter(Boolean).join(' · ');
     q('.slot').style.left = (pre / CLIP * 100) + '%'; q('.slot').style.width = (L / CLIP * 100) + '%';
+    if (!PHONE) { q('.shots2').innerHTML = q('.shots').innerHTML; q('.slot2').style.left = (pre / CLIP * 100) + '%'; q('.slot2').style.width = (L / CLIP * 100) + '%'; const on = q('.shots2 .on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
     q('.takes').innerHTML = tk.length > 1 ? tk.map((t, i) => `<button class="act-chip${i === st.cur ? ' on' : ''}${t.kept ? ' kept' : ''}" data-take="${i}">${i + 1}</button>`).join('') : '';
     q('.tk').textContent = tk.length; q('.gh').textContent = S.ghost > 0 ? 'Ghost on' : 'Ghost off'; q('[data-a=ghost]').classList.toggle('on', S.ghost > 0);
     const busy = st.phase === 'count' || st.phase === 'rec', has = st.phase === 'review' && tk[st.cur];
@@ -265,6 +288,7 @@ function room() {
     window.__clipFrame(shot().id, n, false);   // the board frame for this moment, then copies of it (same task, so the picture is still there)
     cctx.drawImage(board, 0, 0, copy.width, copy.height); gctx.clearRect(0, 0, ghost.width, ghost.height); gctx.drawImage(board, 0, 0, ghost.width, ghost.height); ghost.style.opacity = S.ghost;
     q('.head').style.left = (n / CLIP * 100) + '%';
+    if (!PHONE) { const c2 = q('.copy2'); c2.getContext('2d').drawImage(board, 0, 0, c2.width, c2.height); q('.head2').style.left = (n / CLIP * 100) + '%'; }
     if (cam.videoWidth) { const vw = cam.videoWidth, vh = cam.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;   // centre crop to 9:16
       lctx.save(); if (S.mirror && st.front !== false) { lctx.translate(W, 0); lctx.scale(-1, 1); } lctx.drawImage(cam, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H); lctx.restore(); }
     badge.classList.toggle('rec', st.phase === 'rec'); q('.act-vf').classList.toggle('rec', st.phase === 'rec');
@@ -273,7 +297,7 @@ function room() {
 
   const open = async () => { if (!mime) return alert('This browser cannot record video. Use Chrome.'); window.__stopPlay && window.__stopPlay(); window.__actOpen = st.open = true; el.classList.add('show');
     const id = window.__th ? window.__th.active : window.__shotAt(window.__frameNow ? window.__frameNow() : 0).id; st.idx = Math.max(0, SH.findIndex(s => s.id === id));
-    sheet(null); msg('Rehearse with the board (top right), then tap the red button.'); setShot(st.idx); await startCam(); st.raf = requestAnimationFrame(tick); };
+    sheet(null); msg(PHONE ? 'Rehearse with the board (top right), then tap the red button.' : 'Rehearse with the board on the left, then press R or the red button.'); setShot(st.idx); await startCam(); st.raf = requestAnimationFrame(tick); };
   const close = () => { if (PHONE && window.__actFromHome && window.__phoneHome) { window.__actFromHome = false; setTimeout(window.__phoneHome, 0); }
     if (st.phase === 'count' || st.phase === 'rec') stopRec(true); window.__actOpen = st.open = false; el.classList.remove('show'); cancelAnimationFrame(st.raf); takeV.pause(); stopCam();
     if (keptNow && viewSel && [...viewSel.options].some(o => o.value === 'takes')) { keptNow = false; viewSel.value = 'takes'; viewSel.dispatchEvent(new Event('change')); }   // back on the board: your takes are cut in
