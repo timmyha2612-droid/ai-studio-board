@@ -172,7 +172,7 @@ function room() {
     q('.what').textContent = s.purpose.replace(/^S\d+\s*/, ''); q('.blocking').textContent = [sc.blocking && 'Blocking: ' + sc.blocking, sc.mood && 'Mood: ' + sc.mood].filter(Boolean).join(' · ');
     q('.slot').style.left = (pre / CLIP * 100) + '%'; q('.slot').style.width = (L / CLIP * 100) + '%';
     if (!PHONE) { q('.shots2').innerHTML = q('.shots').innerHTML; q('.slot2').style.left = (pre / CLIP * 100) + '%'; q('.slot2').style.width = (L / CLIP * 100) + '%'; const on = q('.shots2 .on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
-    q('.takes').innerHTML = tk.length > 1 ? tk.map((t, i) => `<button class="act-chip${i === st.cur ? ' on' : ''}${t.kept ? ' kept' : ''}" data-take="${i}">${i + 1}</button>`).join('') : '';
+    q('.takes').innerHTML = tk.length > 1 ? tk.map((t, i) => `<button class="act-chip${i === st.cur ? ' on' : ''}${t.kept ? ' kept' : ''}" data-take="${i}">${t.keptOff != null ? 'Kept' : i + 1}</button>`).join('') : '';
     q('.tk').textContent = tk.length; q('.gh').textContent = S.ghost > 0 ? 'Ghost on' : 'Ghost off'; q('[data-a=ghost]').classList.toggle('on', S.ghost > 0);
     const busy = st.phase === 'count' || st.phase === 'rec', has = st.phase === 'review' && tk[st.cur];
     q('.act-dock').classList.toggle('reviewing', !!has); if (has) drawCut();
@@ -210,7 +210,19 @@ function room() {
   const showLive = on => { live.style.display = on ? '' : 'none'; takeV.style.display = on ? 'none' : ''; ghost.style.display = on ? '' : 'none'; if (on) takeV.pause(); };
   const review = i => { const t = list()[i]; if (!t) { st.phase = 'idle'; st.cur = -1; showLive(true); return ui(); } st.cur = i; st.phase = 'review'; takeV.src = t.url; takeV.currentTime = 0; takeV.play().catch(() => {}); showLive(false); ui(); };
   const setShot = i => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); st.idx = (i + SH.length) % SH.length; st.phase = 'idle'; st.cur = -1; st.t0 = performance.now(); showLive(true);
-    const tk = list(); if (tk.length) review(tk.length - 1); else ui(); };
+    const tk = list(); if (tk.length) review(tk.length - 1); else { ui(); loadKept(shot().id); } };
+  // a shot's kept take comes back as a take after a reload (Tim, 2 Dec 2026: "the shot said kept but i cant preview it again"):
+  // from this browser, or from the project through the board helper
+  const durOf = url => new Promise(res => { const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.src = url;
+    v.onloadedmetadata = () => { if (isFinite(v.duration)) return res(v.duration); v.currentTime = 1e6; v.ontimeupdate = () => { v.ontimeupdate = null; res(v.duration); }; };
+    v.onerror = () => res(0); setTimeout(() => res(0), 5000); });
+  const keptBlob = async id => { try { const d = await idb(); const b = await new Promise(r => { const g = d.transaction('takes').objectStore('takes').get(KEY + ':' + id); g.onsuccess = () => r(g.result); g.onerror = () => r(null); }); if (b) return b; } catch (e) {}
+    const k = kept[id], file = k && typeof k === 'object' ? k.file : k; if (window.__srvUp && /^render\//.test(file || '')) { try { const r = await fetch(`${window.__SRV}/${file}`); if (r.ok) return r.blob(); } catch (e) {} } return null; };
+  async function loadKept(id) { const k = kept[id]; if (!k || (st.takes[id] || []).some(t => t.keptOff != null)) return;
+    const blob = await keptBlob(id); if (!blob) { if (shot().id === id) msg('This shot has a kept take, but its video is not in this browser' + (window.__srvUp ? '' : ' (start the board helper to load it from the project)') + '.'); return; }
+    const url = URL.createObjectURL(blob), dur = Math.max(0.5, await durOf(url)), L = SH.find(x => x.id === id), off = typeof k === 'object' && k.off != null ? k.off : Math.floor((CLIP - (L.f[1] - L.f[0])) / 2) / 24;
+    (st.takes[id] = st.takes[id] || []).unshift({ blob, url, kept: true, dur, a: 0, len: dur, free: false, audio: false, keptOff: off });
+    if (st.open && shot().id === id && st.phase === 'idle') { review(0); msg('Your kept take. Replay it, re-cut it, or record a new one.'); } }
 
   async function startCam() { stopCam(); errEl.style.display = 'none';
     // phone: front or rear camera (Flip camera); computer: whichever cameras it has, in turn
@@ -253,9 +265,9 @@ function room() {
     const reply = new Promise((res, rej) => { window.__actReply = res; setTimeout(() => rej(new Error('the computer did not answer')), 120000); });
     window.__phoneSend({ t: 'act', id, name, ext: e, off, buf: await blob.arrayBuffer() }); const m = await reply; window.__actReply = null;
     if (!m.ok) throw new Error('the computer could not save it'); return 'your computer: ' + m.where; };
-  async function keep(andNext) { const tk = list(), t = tk[st.cur]; if (!t || st.saving) return; const name = fileBase(st.cur + 1); let where = '', blob = t.blob;
+  async function keep(andNext) { const tk = list(), t = tk[st.cur]; if (!t || st.saving) return; const name = fileBase(t.keptOff != null ? 'k' : st.cur + 1); let where = '', blob = t.blob;
     if (t.a > 0.05 || t.len < t.dur - 0.1) { st.saving = true; msg(`Saving your cut (${t.len.toFixed(1)} s)...`); try { blob = await cutBlob(t); } catch (e) { st.saving = false; return msg('Could not save the cut: ' + e.message); } st.saving = false; }
-    const off = offsetOf(t, shot()); st.saving = true; msg('Saving...');
+    const off = t.keptOff != null ? Math.max(0, t.keptOff - t.a) : offsetOf(t, shot()); st.saving = true; msg('Saving...');
     try { where = PHONE ? await toComputer(shot().id, name, blob, off) : await deliver(shot().id, name, blob, off); } catch (e) { st.saving = false; return msg('Could not save: ' + e.message); } st.saving = false;
     tk.forEach(x => { x.kept = false; }); t.kept = true; keptNow = true; if (PHONE) { kept[shot().id] = { file: name, off }; saveKept(); }
     msg(`Kept take ${st.cur + 1} for shot ${shot().id}: saved to <b>${where}</b>.`);
@@ -283,7 +295,8 @@ function room() {
     let k = 0;
     if (st.phase === 'rec') { k = n = Math.floor((now - st.t0) / 1000 * 24); if (S.free) { n = k % CLIP; if (k >= 60 * 24) stopRec(false); } else if (n >= CLIP) { n = CLIP - 1; stopRec(false); } }
     else if (st.phase === 'review') { const t = curTake(); if (t) { const c = takeV.currentTime; if (!takeV.paused || takeV.ended) { if (takeV.ended || c >= t.a + t.len - 0.02 || c < t.a - 0.1) { takeV.currentTime = t.a; takeV.play().catch(() => {}); } }
-        n = Math.max(0, Math.min(CLIP - 1, Math.floor((takeV.currentTime - t.a) * 24))); q('.act-strip .ph').style.left = (takeV.currentTime / t.dur * 100) + '%'; } }
+        const pre = Math.floor((CLIP - (shot().f[1] - shot().f[0])) / 2);
+        n = Math.max(0, Math.min(CLIP - 1, t.keptOff != null ? Math.floor(pre + (takeV.currentTime - t.keptOff) * 24) : Math.floor((takeV.currentTime - t.a) * 24))); q('.act-strip .ph').style.left = (takeV.currentTime / t.dur * 100) + '%'; } }
     else if (st.phase === 'idle') n = Math.floor((now - st.t0) / 1000 * 24) % CLIP;
     window.__clipFrame(shot().id, n, false);   // the board frame for this moment, then copies of it (same task, so the picture is still there)
     cctx.drawImage(board, 0, 0, copy.width, copy.height); gctx.clearRect(0, 0, ghost.width, ghost.height); gctx.drawImage(board, 0, 0, ghost.width, ghost.height); ghost.style.opacity = S.ghost;
@@ -292,7 +305,7 @@ function room() {
     if (cam.videoWidth) { const vw = cam.videoWidth, vh = cam.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;   // centre crop to 9:16
       lctx.save(); if (S.mirror && st.front !== false) { lctx.translate(W, 0); lctx.scale(-1, 1); } lctx.drawImage(cam, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H); lctx.restore(); }
     badge.classList.toggle('rec', st.phase === 'rec'); q('.act-vf').classList.toggle('rec', st.phase === 'rec');
-    badge.textContent = st.phase === 'rec' && S.free ? `${(k / 24).toFixed(1)} s` : st.phase === 'rec' ? `${(n / 24).toFixed(1)} / 4.0 s${S.burst > 1 ? `  ·  ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? `Take ${st.cur + 1}` : st.phase === 'count' ? 'Get ready' : 'Rehearsing';
+    badge.textContent = st.phase === 'rec' && S.free ? `${(k / 24).toFixed(1)} s` : st.phase === 'rec' ? `${(n / 24).toFixed(1)} / 4.0 s${S.burst > 1 ? `  ·  ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? (curTake() && curTake().keptOff != null ? 'Kept take' : `Take ${st.cur + 1}`) : st.phase === 'count' ? 'Get ready' : 'Rehearsing';
     st.raf = requestAnimationFrame(tick); };
 
   const open = async () => { if (!mime) return alert('This browser cannot record video. Use Chrome.'); window.__stopPlay && window.__stopPlay(); window.__actOpen = st.open = true; el.classList.add('show');
