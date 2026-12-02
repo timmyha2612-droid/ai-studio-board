@@ -281,7 +281,7 @@ function desktopMode() {
 
   // ---------- phone link ----------
   const modal = $('div'); modal.className = 'ct-modal'; modal.innerHTML = `<div class="ct-card"><b style="font-size:15px">Phone cam</b>
-    <div>Scan with your phone's camera (same Wi-Fi as this computer). Tap Start on the phone and allow motion.</div><div id="ctQR"></div>
+    <div>On the phone, open the board and tap <b>Connect to computer</b>, then scan this code (or type the short code below). The phone remembers this computer after that.</div><div id="ctQR"></div>
     <div class="ct-url" id="ctUrl"></div><div id="ctState" style="margin-top:8px;color:#8b8a88">Starting the link...</div>
     <div style="display:flex;gap:8px;margin-top:12px"><button class="ct-btn" id="ctClose" style="margin-left:auto">Close</button></div></div>`;
   document.body.appendChild(modal);
