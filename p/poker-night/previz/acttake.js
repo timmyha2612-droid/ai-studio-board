@@ -40,6 +40,8 @@ function room() {
     .act-time { position:relative; height:4px; background:#fff3; } .act-time .slot { position:absolute; top:0; bottom:0; background:#ff3b30; } .act-time .head { position:absolute; top:-3px; bottom:-3px; width:2px; background:#fff; }
     .act-state { position:absolute; left:10px; top:58px; z-index:2; padding:4px 10px; border-radius:12px; background:#0008; font-weight:600; font-size:13px; }
     .act-state.rec { background:#ff3b30; } .act-state.rec::before { content:'● '; animation:actblink 1s steps(2) infinite; } @keyframes actblink { 50% { opacity:.2; } }
+    .act-play { position:absolute; left:50%; top:50%; z-index:3; width:84px; height:84px; margin:-42px 0 0 -42px; border-radius:50%; background:#000a; display:none; place-items:center; font-size:34px; padding-left:6px; box-sizing:border-box; cursor:pointer; }
+    .act-vf.paused .act-play { display:grid; } .act-vf.reviewing { cursor:pointer; }
     .act-count { position:absolute; inset:0; z-index:4; display:none; align-items:center; justify-content:center; font:700 120px system-ui; text-shadow:0 4px 24px #000a; pointer-events:none; }
     .act-err { position:absolute; inset:0; z-index:4; display:none; align-items:center; justify-content:center; text-align:center; padding:30px; background:#111; color:#ccc; }
     .act-dock { flex:1; width:min(100vw, 560px); display:flex; flex-direction:column; justify-content:flex-start; gap:10px; padding:14px 16px max(12px, env(safe-area-inset-bottom)); min-height:var(--dock, 232px); }
@@ -112,7 +114,7 @@ function room() {
         <button class="act-pill" data-a="shots" title="Choose the shot (left / right arrows)"><b class="ttl"></b><span class="sub"></span><i>▾</i></button>
         <button class="act-ico" data-a="flip" title="Switch camera" style="display:none">⟲</button><button class="act-ico" data-a="opts" title="Settings">⚙</button></div>
       <div class="act-pip" title="The board for this shot. The red part of the bar is what the cut uses"><canvas class="copy" width="270" height="480"></canvas><div class="act-time"><div class="slot"></div><div class="head"></div></div></div>
-      <div class="act-state badge"></div><div class="act-count count"></div><div class="act-err err"></div></div>
+      <div class="act-play" data-a="pp">▶</div><div class="act-state badge"></div><div class="act-count count"></div><div class="act-err err"></div></div>
     <div class="act-dock">
       <div class="act-brief" data-a="brief"><span class="what"></span><small class="blocking"></small></div>
       <div class="act-ctrl">
@@ -123,11 +125,11 @@ function room() {
       <div class="act-review">
         <div class="act-row"><span class="act-dim cutinfo"></span><span class="sp"></span><span class="takes act-row"></span></div>
         <div class="act-strip"><div class="win"><div class="h l"></div><div class="h r"></div></div><div class="ph"></div></div>
-        <div class="act-row"><button class="act-chip" data-a="fit">Fit 4 s</button><button class="act-chip" data-a="all">Whole take</button><span class="sp"></span><span class="act-dim">Drag the yellow box to choose the cut</span></div>
+        <div class="act-row"><button class="act-chip pp" data-a="pp" title="Play / pause (Space, or tap the picture)">❚❚ Pause</button><button class="act-chip" data-a="fit">Fit 4 s</button><button class="act-chip" data-a="all">Whole take</button><span class="sp"></span><span class="act-dim">Drag the yellow box to choose the cut</span></div>
         <div class="act-row"><button class="act-b" data-a="rec">↺ Retake</button><button class="act-b go" data-a="keep">✓ Keep</button><button class="act-b" data-a="next">Keep, next →</button></div>
       </div>
       <div class="act-msg msg"></div>
-      <div class="act-keys">R record / stop · Enter keep · ← → shot · Esc close</div>
+      <div class="act-keys">R record / stop · Space play / pause · Enter keep · ← → shot · Esc close</div>
     </div>
     <div class="act-sheet" data-sheet="shots"><div><div class="grab"></div><h3>Choose the shot</h3><div class="shots"></div></div></div>
     <div class="act-sheet" data-sheet="takes"><div><div class="grab"></div><h3>Takes for this shot</h3><div class="tlist"></div>
@@ -192,13 +194,13 @@ function room() {
   { const strip = q('.act-strip'); let drag = null;
     strip.addEventListener('pointerdown', e => { const t = curTake(); if (!t) return; const r = strip.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * t.dur, c = e.target.classList;
       let what = c.contains('l') ? 'l' : c.contains('r') ? 'r' : 'm'; if (!c.contains('win') && what === 'm') { t.a = x - t.len / 2; drawCut(); }
-      drag = { what, x0: x, a0: t.a, len0: t.len }; strip.setPointerCapture(e.pointerId); takeV.pause(); e.preventDefault(); });
+      drag = { what, x0: x, a0: t.a, len0: t.len, was: !takeV.paused }; strip.setPointerCapture(e.pointerId); takeV.pause(); e.preventDefault(); });
     strip.addEventListener('pointermove', e => { const t = curTake(); if (!drag || !t) return; const r = strip.getBoundingClientRect(), d = (e.clientX - r.left) / r.width * t.dur - drag.x0;
       if (drag.what === 'm') t.a = drag.a0 + d;
       if (drag.what === 'l') { const end = drag.a0 + drag.len0; t.a = Math.max(0, Math.min(end - 0.5, drag.a0 + d)); t.len = end - t.a; }
       if (drag.what === 'r') t.len = Math.max(0.5, drag.len0 + d);
       drawCut(); takeV.currentTime = drag.what === 'r' ? t.a + t.len - 0.03 : t.a; });
-    const up = () => { if (!drag) return; drag = null; const t = curTake(); if (t && st.phase === 'review') { takeV.currentTime = t.a; takeV.play().catch(() => {}); } };
+    const up = () => { if (!drag) return; const was = drag.was; drag = null; const t = curTake(); if (t && st.phase === 'review') { takeV.currentTime = t.a; if (was) takeV.play().catch(() => {}); } };
     strip.addEventListener('pointerup', up); strip.addEventListener('pointercancel', up); }
   // the kept file is the cut itself: the chosen part is played once and recorded again (takes as long as the cut)
   const cutBlob = t => new Promise((res, rej) => { const v = document.createElement('video'); v.playsInline = true; v.muted = !t.audio; v.src = t.url;
@@ -298,15 +300,20 @@ function room() {
     if (t.classList.contains('act-sheet')) { if (e.target === t) sheet(null); return; }
     if (t.dataset.shot != null) { sheet(null); return setShot(+t.dataset.shot); } if (t.dataset.take != null) { sheet(null); return review(+t.dataset.take); }
     const a = t.dataset.a; if (a === 'close') close(); if (a === 'rec') toggleRec(); if (a === 'keep') keep(false); if (a === 'next') keep(true);
+    if (a === 'pp') togglePlay();
+    if (!a && st.phase === 'review' && e.target.closest('.act-vf') && !e.target.closest('.act-top, .act-pip')) togglePlay();   // tap the picture
     if (a === 'shots') { ui(); sheet('shots'); } if (a === 'opts') sheet('opts'); if (a === 'brief') t.classList.toggle('open');
     if (a === 'takes') { const tk = list(); if (!tk.length) msg('No takes yet for this shot: tap the red button.'); else { drawTakes(); sheet('takes'); } }
     if (a === 'deltake') { const i = +t.dataset.i, tk = list(), x = tk[i]; if (x && x.keptOff == null && confirmDel(x)) { delAlt(shot().id, x); URL.revokeObjectURL(x.url); tk.splice(i, 1); if (st.cur >= tk.length) st.cur = tk.length - 1; drawTakes(); if (!tk.length) { sheet(null); review(-1); } else if (st.phase === 'review') review(Math.max(0, st.cur)); } }
     if (a === 'ghost') { S.ghost = S.ghost > 0 ? 0 : (S.lastGhost || 0.3); if (S.ghost) S.lastGhost = S.ghost; saveS(); const r = el.querySelector('[data-s=ghost]'); if (r) r.value = S.ghost; ui(); }
     if (a === 'flip') { if (PHONE) S.facing = S.facing === 'user' ? 'environment' : 'user'; else { const c = st.cams || [], i = c.findIndex(d => d.deviceId === S.camId); S.camId = c.length ? c[(i + 1) % c.length].deviceId : ''; } saveS(); startCam(); }
     const ct = curTake(); if (ct && a === 'fit') { ct.len = Math.min(ct.dur, CLIP / 24); drawCut(); } if (ct && a === 'all') { ct.a = 0; ct.len = ct.dur; drawCut(); } });
+  // play / pause the take being reviewed (Tim, 2 Dec 2026: "i cant pause when i preview the takes"); the board follows the take's frame
+  const togglePlay = () => { if (st.phase !== 'review') return; const t = curTake(); if (takeV.paused) { if (t && (takeV.currentTime >= t.a + t.len - 0.03 || takeV.currentTime < t.a - 0.05)) takeV.currentTime = t.a; takeV.play().catch(() => {}); } else takeV.pause(); };
   const toggleRec = () => { if (st.phase === 'rec' && S.free) stopRec(false); else if (st.phase === 'count' || st.phase === 'rec') stopRec(true); else startRec(); };
   addEventListener('keydown', e => { if (!st.open) return; const t = e.composedPath()[0]; if (t && /INPUT|SELECT|TEXTAREA/.test(t.tagName) && e.key !== 'Escape') return;
     const k = e.key; let used = true;
+    if (k === ' ' && st.phase === 'review') { togglePlay(); e.preventDefault(); e.stopPropagation(); return; }
     if (k === 'Escape') { if (el.querySelector('.act-sheet.show')) sheet(null); else close(); } else if (k === 'r' || k === 'R') toggleRec(); else if (k === 'Enter') keep(e.shiftKey); else if (k === 'ArrowRight') setShot(st.idx + 1); else if (k === 'ArrowLeft') setShot(st.idx - 1); else used = false;
     if (used) { e.preventDefault(); e.stopPropagation(); } }, true);
 
@@ -327,6 +334,8 @@ function room() {
     if (cam.videoWidth) { const vw = cam.videoWidth, vh = cam.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;   // centre crop to 9:16
       lctx.save(); if (S.mirror && st.front !== false) { lctx.translate(W, 0); lctx.scale(-1, 1); } lctx.drawImage(cam, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H); lctx.restore(); }
     badge.classList.toggle('rec', st.phase === 'rec'); q('.act-vf').classList.toggle('rec', st.phase === 'rec');
+    const rv = st.phase === 'review', pz = rv && takeV.paused; q('.act-vf').classList.toggle('paused', pz); q('.act-vf').classList.toggle('reviewing', rv);
+    const ppb = q('.pp'); if (ppb) { const want = pz ? '▶ Play' : '❚❚ Pause'; if (ppb.textContent !== want) ppb.textContent = want; }
     badge.textContent = st.phase === 'rec' && S.free ? `${(k / 24).toFixed(1)} s` : st.phase === 'rec' ? `${(n / 24).toFixed(1)} / 4.0 s${S.burst > 1 ? `  ·  ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? (curTake() && curTake().keptOff != null ? 'Kept take' : `Take ${takeName(st.cur)}`) : st.phase === 'count' ? 'Get ready' : 'Rehearsing';
     st.raf = requestAnimationFrame(tick); };
 
