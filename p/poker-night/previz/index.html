@@ -265,7 +265,7 @@ draw();
   const qs = new URLSearchParams(location.search); if (!qs.has('edit')) return;
   const [coreMod, studioMod] = await Promise.all([import('./vendor/theatre/core.mjs'), import('./vendor/theatre/studio.mjs')]);
   const core = coreMod.getProject ? coreMod : (coreMod.default && coreMod.default.getProject ? coreMod.default : coreMod.default.default);
-  const STATE_V = '5'; if (localStorage.getItem((KEY+'-theatre-v')) !== STATE_V) { Object.keys(localStorage).filter(k => /^theatre/.test(k)).forEach(k => localStorage.removeItem(k)); localStorage.setItem((KEY+'-theatre-v'), STATE_V); }
+  const STATE_V = '5-' + [...JSON.stringify(SH.map(s => [s.id, s.f, s.cam]))].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);   // a new shots.js (cameras or timing) starts the editor fresh from it if (localStorage.getItem((KEY+'-theatre-v')) !== STATE_V) { Object.keys(localStorage).filter(k => /^theatre/.test(k)).forEach(k => localStorage.removeItem(k)); localStorage.setItem((KEY+'-theatre-v'), STATE_V); }
   const sm = studioMod.default || studioMod, studio = sm.initialize ? sm : sm.default; studio.initialize();
   // start every shot with its own camera move from shots.js as keyframes on a 4 s timeline, so the full editor (timeline at the bottom)
   // shows straight away; a one-time reset of the editor's saved state brings these in (STATE_V)
