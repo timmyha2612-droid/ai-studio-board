@@ -298,17 +298,22 @@ function desktopMode() {
     peer.on('error', e => { console.warn('phone link', e.type, e); if (e.type === 'unavailable-id') { localStorage.removeItem(KEY + '-phonecode'); peer.destroy(); peer = null; mState.textContent = 'Code in use, making a new one...'; setTimeout(link, 300); }
       else mState.textContent = 'Link problem: ' + e.type + ' (check the internet connection, then reload)'; });
     peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
-    peer.on('connection', c => { conn = c; c.on('open', () => { mState.textContent = 'Phone connected.'; enter('phone');
+    peer.on('connection', c => { conn = c; c.on('open', () => { sessionStorage.setItem(KEY + '-phonelink', '1'); mState.textContent = 'Phone connected.'; enter('phone');
         say('<b>Phone cam connected.</b> Move with the phone, record, then pick the part to keep on the phone and send it here.'); setTimeout(() => { modal.style.display = 'none'; }, 900); });
       c.on('data', onPhone); c.on('close', () => { if (conn === c) { conn = null; if (mode === 'phone') leave(); mState.textContent = 'Phone left. Scan again to reconnect.'; say('Phone disconnected.'); } }); });
   };
+  // after a reload (a new shot length reloads the page), the link comes back by itself when the phone was linked in this session
+  if (sessionStorage.getItem(KEY + '-phonelink')) (async () => { await load('vendor/camtake/peerjs.min.js'); await load('vendor/camtake/qrcode.js'); if (!peer) link(); })();
   const send = m => { if (conn && conn.open) conn.send(m); };
   function onPhone(m) {
     if (!m || !m.t) return;
-    if (m.t === 'shot') { if (mode !== 'phone') enter('phone'); live.id = null; if (window.__th) window.__thSync(SH.find(s => s.id === m.id).f[0]); send({ t: 'start', id: m.id, c: startPose(m.id) }); }
+    if (m.t === 'shot') { if (mode !== 'phone') enter('phone'); live.id = null; if (window.__th) window.__thSync(SH.find(s => s.id === m.id).f[0]); send({ t: 'start', id: m.id, c: startPose(m.id), durs: JSON.parse(localStorage.getItem(KEY + '-durations') || '{}') }); }
     if (m.t === 'pose') { if (mode !== 'phone') enter('phone'); seen = performance.now(); showPose(m.c); live.id = m.id; window.__clipFrame(m.id, Math.max(0, Math.min(CLIP - 1, m.n)), false);
       badge.style.display = ''; badge.classList.toggle('rec', !!m.rec); badge.textContent = m.rec ? `REC  ${((m.k || 0) / 24).toFixed(1)} s` : m.review ? `PHONE · picking the part to keep · shot ${m.id}` : `PHONE · shot ${m.id} · ${Math.round(m.c.lens)} mm`; }
     if (m.t === 'take') { live.id = null; const ok = saveTake(m.id, m.frames); send({ t: 'saved', id: m.id, ok }); if (window.__th) window.__thSync(SH.find(s => s.id === m.id).f[0]); }
+    if (m.t === 'act') { const ok = !!window.__actReceive; (ok ? window.__actReceive(m.id, m.name, m.ext, m.buf, m.off) : Promise.reject())
+        .then(where => { send({ t: 'actsaved', ok: true, id: m.id, where }); say(`<b>Acting take for shot ${m.id} received from the phone</b>: ${where}.`); })
+        .catch(() => send({ t: 'actsaved', ok: false, id: m.id })); }
     if (m.t === 'undo') { const ok = !!(lastSaved && window.__thUndoTake(lastSaved)); if (ok) { say(`Take on shot ${lastSaved} undone.`); undoB.style.display = 'none'; lastSaved = null; } send({ t: 'undone', ok }); }
   }
   setInterval(() => { if (mode === 'phone' && live.id && performance.now() - seen > 1500) { live.id = null; overlay(0, ''); if (window.__th) window.__thSync(SH.find(s => s.id === (lastSaved || activeId())).f[0]); } }, 500);
@@ -401,6 +406,7 @@ function phoneMode() {
   // link to the computer
   let conn = null, lastStart = null;
   const send = m => { if (conn && conn.open) conn.send(m); };
+  window.__phoneSend = send; window.__phoneLinked = () => !!(conn && conn.open);
   const useStart = (id, c) => { setShot(id, c); base.copy(rig.raw); turn = 0; helpQ.identity(); devRef = dev ? dev.clone() : null; g('phLens').value = toV(rig.lens); clock.t0 = performance.now(); };
   const review = makeReview(revBox, {
     send: (id, frames) => { if (!(conn && conn.open)) { msg('Not linked to the computer: open Phone cam there and scan again.'); return; } send({ t: 'take', id, frames }); },
@@ -416,14 +422,19 @@ function phoneMode() {
   g('phRec').onclick = () => { if (clock.rec) return stopRec();
     msg(conn && conn.open ? '' : 'Not linked yet: you can record, but sending needs Phone cam open on the computer.'); startRec(); g('phRec').classList.add('on'); };
   const linkUp = async () => { await load('vendor/camtake/peerjs.min.js'); const peer = new window.peerjs.Peer();
-    peer.on('open', () => { const c = peer.connect('ais-' + KEY + '-' + PHONE, { reliable: true });
+    let retryT = null; const tryAgain = () => { if (retryT) return; retryT = setTimeout(() => { retryT = null; if (conn) return; try { if (peer.disconnected) peer.reconnect(); } catch (e) {} connectTo(); }, 3000); };
+    const connectTo = () => { const c = peer.connect('ais-' + KEY + '-' + PHONE, { reliable: true }); c.on('error', () => {}); c.on('close', () => { if (conn === c || !conn) tryAgain(); }); wire(c); };
+    peer.on('open', () => connectTo());
+    const wire = c => {
       c.on('open', () => { conn = c; g('phLink').textContent = '● linked'; g('phLink').style.color = '#6fdc8c'; send({ t: 'shot', id: ids[idx] }); });
-      c.on('data', m => { if (m.t === 'start' && m.id === ids[idx] && !clock.rec && !review.open) { lastStart = m.c; useStart(m.id, m.c); }
+      c.on('data', m => { if (m.t === 'start' && m.durs && window.__applyDurs) window.__applyDurs(m.durs);
+        if (m.t === 'start' && m.id === ids[idx] && !clock.rec && !review.open) { lastStart = m.c; useStart(m.id, m.c); }
+        if (m.t === 'actsaved' && window.__actReply) window.__actReply(m);
         if (m.t === 'saved') { if (m.ok) { review.close(); msg(`Take saved to shot ${m.id} on the computer.`); } else msg('The computer could not save the take.'); }
         if (m.t === 'undone') msg(m.ok ? 'Take undone.' : 'Nothing to undo.'); });
-      c.on('close', () => { conn = null; g('phLink').textContent = 'not linked'; g('phLink').style.color = ''; });
-      setTimeout(() => { if (!conn) g('phLink').textContent = 'no computer: open Phone cam there'; }, 6000); });
-    peer.on('error', e => { g('phLink').textContent = 'link problem: ' + e.type; }); };
+      c.on('close', () => { if (conn === c) { conn = null; g('phLink').textContent = 'reconnecting...'; g('phLink').style.color = ''; } });
+    };
+    peer.on('error', e => { if (!conn) g('phLink').textContent = e.type === 'peer-unavailable' ? 'waiting for the computer (open Phone cam there)...' : 'link problem: ' + e.type; tryAgain(); }); };
   g('phGo').onclick = async () => {
     try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const p = await DeviceOrientationEvent.requestPermission(); if (p !== 'granted') throw new Error('denied'); } }
     catch (e) { g('phWhy').textContent = 'Motion access was refused: you can still aim with the right stick. Allow motion in Safari settings and reload to use the gyro.'; }
@@ -433,6 +444,7 @@ function phoneMode() {
   // the loop
   let last = performance.now(), sent = 0;
   const tick = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; let c, n, k = 0;
+    if (window.__actOpen) { requestAnimationFrame(tick); return; }   // the acting room is open: it drives the board
     if (review.open) { const v = review.view(now); c = v.c; n = v.n; }
     else {
       turn -= rx * dt * 1.4 * S.turn; rig.raw.copy(helpQ).multiply(aimQuat());

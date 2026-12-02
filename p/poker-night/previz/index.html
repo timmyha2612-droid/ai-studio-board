@@ -57,7 +57,7 @@
   <h1 id="ptitle">Previz</h1>
   <div class="sub" id="psub"></div>
   <div id="info"></div>
-  <div class="note" id="pnote">Space: play/pause. Left/right: step a frame. Shift + left/right: jump a shot. Click the bar to scrub. Render MP4 saves this shot's 4 s clip to render/mp4 (start tools/mp4_sink.py). Open with ?edit for the Theatre.js camera editor.</div>
+  <div class="note" id="psync" style="margin-top:8px"></div><div class="note" id="pnote">Space: play/pause. Left/right: step a frame. Shift + left/right: jump a shot. Click the bar to scrub. Render MP4 saves this shot's 4 s clip to render/mp4 (needs the board helper: Start board.command). Open with ?edit for the Theatre.js camera editor.</div>
   <div id="list"></div>
 </div>
 <div id="vsplit" class="split" role="separator" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
@@ -97,8 +97,11 @@
 // here, before the board reads the shots. A shot is 0.25 to 4 s (the board clip around each shot is 4 s).
 (() => { const SH = window.SHOTS, KEY = (window.PROJECT || {}).key || 'previz';
   window.__SHOTS_SRC_F = SH.map(s => s.f.slice());   // the timing as written in shots.js (the editor's reset check uses this)
-  const D = JSON.parse(localStorage.getItem(KEY + '-durations') || '{}'); if (!Object.keys(D).length) return;
-  let t = SH[0].f[0]; for (const s of SH) { const L = Math.max(6, Math.min(96, D[s.id] || (s.f[1] - s.f[0]))); s.f = [t, t + L]; t += L; } })();
+  // applies shot lengths (frames per shot id) to the shots, from the shot file's timing; the phone calls it with the computer's lengths
+  window.__applyDurs = D => { const src = window.__SHOTS_SRC_F; let t = src[0][0]; SH.forEach((s, i) => { const L = Math.max(6, Math.min(96, (D && D[s.id]) || (src[i][1] - src[i][0]))); s.f = [t, t + L]; t += L; }); };
+  const D = JSON.parse(localStorage.getItem(KEY + '-durations') || '{}'); if (Object.keys(D).length) window.__applyDurs(D);
+  // the board helper (tools/board_server.py): this page itself when it serves the board, otherwise the same Mac's helper
+  window.__SRV = (location.port === '8765' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) ? '' : 'http://127.0.0.1:8765'; })();
 </script>
 <script type="module">
 import * as THREE from 'three';
@@ -243,7 +246,7 @@ window.__frameNow = () => frame; window.__camAt = camAt; window.__shotAt = shotA
 addEventListener('keydown', e => { if (e.key !== 'l' && e.key !== 'L') return; const t = e.composedPath()[0]; if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
   window.__herdLegs = window.__herdLegs === false; draw(); });
 // Render MP4 (Tim, 1 Dec 2026: canvas-record). Encodes the current shot's 4 s board clip (96 frames, 24 fps) in the browser with
-// WebCodecs at the board-ref size (720x1280) and posts it to the local receiver (tools/mp4_sink.py on :8768), which saves it into
+// WebCodecs at the board-ref size (720x1280) and posts it to the local receiver (tools/board_server.py on :8765), which saves it into
 // render/mp4 without overwriting. In ?edit the shot is the one being edited, so your Theatre keys are in the clip.
 { const rec = document.getElementById('rec'), mode = document.getElementById('recmode');
   mode.addEventListener('change', () => { localStorage.setItem(KEY + '-view', mode.value); draw(); });
@@ -253,7 +256,7 @@ addEventListener('keydown', e => { if (e.key !== 'l' && e.key !== 'L') return; c
     try { const r = new Recorder(R.getContext(), { name, frameRate: 24, download: false, extension: 'mp4', encoder: new Encoders.WebCodecsEncoder() });
       await r.start({ initOnly: true }); for (let n = 0; n < 96; n++) { window.__clipFrame(String(id), n, clay); await r.step(); if (n % 8 === 0) rec.textContent = `Rendering ${n}/96`; }
       const buf = await r.stop(); const blob = buf instanceof Blob ? buf : new Blob([Array.isArray(buf) ? buf[0] : buf], { type: 'video/mp4' });
-      const res = await fetch(`http://127.0.0.1:8768/mp4/${name}.mp4`, { method: 'POST', body: blob }); if (!res.ok) throw new Error('receiver said ' + res.status);
+      const res = await fetch(`${window.__SRV}/mp4/${name}.mp4`, { method: 'POST', body: blob }); if (!res.ok) throw new Error('receiver said ' + res.status);
       return await res.text();
     } finally { R.setSize(W, Hh, false); window.__camonly = false; window.__thBusy = false; draw(); rec.textContent = 'Render MP4'; } };
   rec.onclick = async () => { if (rec.disabled) return; rec.disabled = true; const id = window.__th ? window.__th.active : shotAt(frame).id;
@@ -454,6 +457,17 @@ draw();
   // Reset cam (Tim, 2 Dec 2026: "revert shot 1 back to normal i messed it up"): the shot's camera from shots.js again, picks forgotten
   window.__thReset = id => { const r = shots[id]; if (!r) return false; delete picks[id]; delete bases[id]; savePicks(); saveBases(); delete undoTake[id];
     writeKeys(id, r.s.cam.map(k => [4 * k[0], k[1], k[2], k[3]]), false); r.s.hand = r.hand0; window.__thSync(r.s.f[0]); window.__renderInfo(r.s); return true; };
+  // project sync (projectsync.js): every shot's camera keyframes, exactly as the editor has them, and back
+  const PATHS = Object.keys(TRACK);
+  window.__thExport = () => { const cams = {}; for (const id in shots) { const { tbo } = camTracks(id), tr = {};
+      for (const pth of PATHS) { const tid = tbo.trackIdByPropPath[pth]; tr[pth] = (tbo.trackData[tid]?.keyframes || []).map(k => [+k.position.toFixed(4), +(+k.value).toFixed(5), k.handles, k.type || 'bezier', k.connectedRight !== false]); }
+      cams[id] = { use: !!shots[id].obj.value['use this camera'], hand: shots[id].obj.value.handheld, tracks: tr }; } return { v: STATE_V, cams }; };
+  window.__thImport = cams => { const now = window.__thExport().cams, stamp = Date.now().toString(36); let n = 0;
+    for (const id in cams) { if (!shots[id] || JSON.stringify(cams[id]) === JSON.stringify(now[id])) continue; const c = cams[id], { tbo } = camTracks(id), per = {};
+      for (const pth of PATHS) { const tid = tbo.trackIdByPropPath[pth]; if (!tid || !c.tracks[pth]) continue;
+        per[tid] = c.tracks[pth].map((k, i) => ({ id: tid + '_s' + stamp + '_' + i, position: k[0], value: k[1], handles: k[2], type: k[3], connectedRight: k[4] })); }
+      window.__thBusy = true; try { studio.transaction(({ set }) => { set(shots[id].obj.props['use this camera'], c.use); set(shots[id].obj.props.handheld, c.hand ?? 0); }); writeTracks(id, per); } finally { window.__thBusy = false; } n++; }
+    if (n) window.__thSync(frame); return n; };
   window.__thStart = id => { const r = shots[id]; window.__thBusy = true; try { r.sheet.sequence.position = 0; const v = r.obj.value, use = v['use this camera'];
       if (use) return { p: [v.position.x, v.position.y, v.position.z], q: [v.target.x, v.target.y, v.target.z], lens: v.lens }; } finally { window.__thBusy = false; } return null; };
   const opt = (list, cur) => list.map(n => `<option${n === cur ? ' selected' : ''}>${n}</option>`).join('');
@@ -502,6 +516,6 @@ draw();
   console.log('Theatre.js camera editor on; shots:', Object.keys(shots).length, 'active:', active);
 })().catch(e => console.error('Theatre.js editor failed to load', e));
 </script>
-<script type="module">import("./camtake.js?" + Date.now()); import("./acttake.js?" + Date.now());</script>
+<script type="module">import("./camtake.js?" + Date.now()); import("./acttake.js?" + Date.now()); import("./projectsync.js?" + Date.now());</script>
 </body>
 </html>
