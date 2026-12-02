@@ -467,6 +467,6 @@ draw();
   console.log('Theatre.js camera editor on; shots:', Object.keys(shots).length, 'active:', active);
 })().catch(e => console.error('Theatre.js editor failed to load', e));
 </script>
-<script type="module" src="camtake.js"></script>
+<script type="module">import("./camtake.js?" + Date.now());</script>
 </body>
 </html>
