@@ -31,6 +31,8 @@
     justify-content:center; gap:14px; padding:24px; text-align:center; }
   #start .t { font:700 26px system-ui; } #start p { color:#a9a7a4; max-width:420px; line-height:1.45; margin:0; }
   #start label.btn { background:#ff3b30; border:0; height:56px; padding:0 22px; font-size:17px; }
+  #clips button { width:100%; justify-content:flex-start; text-align:left; min-height:56px; background:#1c1c1f; border:0; flex-direction:column; align-items:flex-start; padding:8px 14px; }
+  #clips small { color:#a9a7a4; font-weight:400; font-size:12px; } #clips .h { color:#a9a7a4; font:700 12px system-ui; text-transform:uppercase; letter-spacing:.04em; margin-top:6px; }
   input[type=file] { display:none; }
 </style>
 </head>
@@ -43,11 +45,15 @@
 <div id="msg"></div>
 <div id="start"><div class="t">Post cam</div>
   <p>Film a handheld camera over a finished clip. Open a 9:16 clip from this phone. It stays on the phone.</p>
-  <label class="btn">Open clip<input id="file" type="file" accept="video/*"></label>
+  <div id="clips" style="display:none;width:min(100%,420px);flex-direction:column;gap:8px;text-align:left"></div>
+  <label class="btn">Open a clip from this phone<input id="file" type="file" accept="video/*"></label>
+  <button id="closeApp" style="display:none">Back to the board</button>
   <p style="font-size:13px">Tilt the phone: the camera drifts like a hand. Tap: aim there. Hold: zoom in on that point (it creeps,
     then crashes). Let go: pull back out. Double tap: crash in and stay; double tap again to come back out.</p></div>
 <script>
 const $ = id => document.getElementById(id), cv = $('cv'), cx2 = cv.getContext('2d'), msg = t => { $('msg').textContent = t; };
+const EMBED = new URLSearchParams(location.search).has('embed'), CL = () => (EMBED && parent.__cloud) || null;
+let clipTake = null;   // the cloud take this clip came from (its shot and id go with the saved moves)
 const vid = document.createElement('video'); vid.playsInline = true; vid.preload = 'auto'; vid.muted = false;
 let name = 'clip', W = 1080, H = 1920, ready = false;
 // camera state in clip pixels: aim point (where the zoom goes), current centre, zoom (1 = clip width fills the frame)
@@ -56,17 +62,30 @@ let g0 = null, gx = 0, gy = 0, gyroOn = true, rec = null, lastKeys = null, zPrev
 const MINZ = 1.12, MAXZ = 3.2,   // MINZ leaves a little picture around the frame so the hand can move without leaving the clip
       K = 0.9;   // K: clip widths per radian of phone turn (a real lens: the same turn moves more when zoomed)
 
-$('file').onchange = e => { const f = e.target.files[0]; if (!f) return; name = f.name.replace(/\.[^.]+$/, '');
-  vid.src = URL.createObjectURL(f); vid.load(); vid.onloadedmetadata = () => { W = vid.videoWidth; H = vid.videoHeight;
+function openSrc(src, nm) { name = nm; vid.src = src; vid.load(); vid.onloadedmetadata = () => { W = vid.videoWidth; H = vid.videoHeight;
     ax = px = W / 2; ay = py = H / 2; ready = true; $('start').style.display = 'none'; vid.currentTime = 0.01;
     if (Math.abs(W / H - 0.5625) > 0.02) msg('This clip is not 9:16: the frame fits its width.'); else msg('Tap to aim, hold to zoom. Record plays it from the start.'); };
-  askGyro(); };
+  askGyro(); }
+$('file').onchange = e => { const f = e.target.files[0]; if (!f) return; clipTake = null; openSrc(URL.createObjectURL(f), f.name.replace(/\.[^.]+$/, '')); };
+// inside the app: the project's clips from the cloud, newest first, by shot
+async function cloudClips() { const c = CL(), box = $('clips'); if (!c) return; $('closeApp').style.display = ''; box.style.display = 'flex';
+  if (!c.state().user) { box.innerHTML = '<small>Sign in to the Cloud on the board home to pick clips from it. You can still open one from this phone.</small>'; return; }
+  box.innerHTML = '<small>Loading clips...</small>';
+  try { const rows = (await c.list({ kinds: ['finish', 'generation', 'other', 'reference', 'act'] })).filter(r => /^video/.test(r.mime || ''));
+    if (!rows.length) { box.innerHTML = '<small>No clips in the cloud yet for this project.</small>'; return; }
+    const by = {}; rows.forEach(r => { const k = r.shots ? 'Shot ' + r.shots.shot_key : 'Project'; (by[k] = by[k] || []).push(r); });
+    box.innerHTML = Object.entries(by).map(([k, rs]) => `<div class="h">${k}</div>` + rs.map(r => `<button data-id="${r.id}"><b>${c.KINDS[r.kind]}${r.title ? ' · ' + r.title.replace(/</g, '&lt;') : ''}</b><small>${new Date(r.created_at).toLocaleString()}${r.duration_s ? ' · ' + (+r.duration_s).toFixed(1) + ' s' : ''}</small></button>`).join('')).join('');
+    box.querySelectorAll('button').forEach(b => b.onclick = async () => { const r = rows.find(x => x.id === b.dataset.id); b.querySelector('small').textContent = 'Opening...';
+      try { const u = await c.link(r.storage_path, 6 * 3600); clipTake = r; openSrc(u, (r.title || r.kind) + '_' + r.id.slice(0, 8)); } catch (e) { b.querySelector('small').textContent = 'Could not open: ' + e.message; } });
+  } catch (e) { box.innerHTML = '<small>Could not load the cloud: ' + e.message + '</small>'; } }
+$('closeApp').onclick = () => parent.postMessage('postcam-close', '*');
+if (EMBED) cloudClips();
 async function askGyro() { try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) {} }
 addEventListener('deviceorientation', e => { if (e.beta == null) return; const o = { b: e.beta, g: e.gamma };
   if (!g0) g0 = o; const d = Math.PI / 180; gx = Math.tan((o.g - g0.g) * d); gy = Math.tan((o.b - g0.b) * d); });
 $('centre').onclick = () => { g0 = null; ax = W / 2; ay = H / 2; msg('Re-centred.'); };
 $('gyroB').onclick = () => { gyroOn = !gyroOn; $('gyroB').textContent = gyroOn ? 'Gyro on' : 'Gyro off'; g0 = null; };
-$('back').onclick = () => { stopRec(true); vid.pause(); $('start').style.display = 'flex'; };
+$('back').onclick = () => { stopRec(true); vid.pause(); $('start').style.display = 'flex'; if (EMBED) cloudClips(); };
 
 // screen point -> clip point, through the current view
 const toClip = (sx, sy) => { const r = cv.getBoundingClientRect(), s = (r.width / W) * z;
@@ -93,7 +112,12 @@ function build(k) { const focus = []; let on = null;
     if (sp > 0.25 && on == null) on = k[i - 1][0]; if (sp <= 0.12 && on != null) { if (k[i][0] - on > 0.08) focus.push([+on.toFixed(3), +k[i][0].toFixed(3)]); on = null; } }
   if (on != null) focus.push([+on.toFixed(3), +k.at(-1)[0].toFixed(3)]);
   return { clip: name, size: [W, H], source: 'postcam (phone)', keys: k.map(r => r.map(v => +v.toFixed(4))), focus, shake: [[0, 0.06]] }; }
-$('save').onclick = async () => { if (!lastKeys) return; const txt = JSON.stringify(lastKeys), fn = name + '_postcam_keys.json';
+$('save').onclick = async () => { if (!lastKeys) return; const c = CL();
+  if (c && c.state().user) { const shot = clipTake && clipTake.shots ? clipTake.shots.shot_key : null;
+    await c.saveJson({ kind: 'postcam', shot, data: { ...lastKeys, clip_take: clipTake && clipTake.id }, title: 'on ' + name, parent: clipTake ? clipTake.id : null,
+      dur: lastKeys.keys.length ? lastKeys.keys.at(-1)[0] : null, meta: { zooms: lastKeys.focus.length } });
+    msg('Saved to the cloud. Claude can render it from there.'); $('save').disabled = true; return; }
+  const txt = JSON.stringify(lastKeys), fn = name + '_postcam_keys.json';
   const file = new File([txt], fn, { type: 'application/json' });
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: fn }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = fn; a.click(); msg('Saved ' + fn); };

@@ -400,7 +400,8 @@ function phoneMode() {
   start.innerHTML = `<div class="hm-in"><div class="hm-t">${(P.title || 'Previz')}</div><div class="hm-s">${SH.length} shots · ${((SH.at(-1).f[1] - SH[0].f[0]) / 24).toFixed(1)} s</div>
     <button class="hm-b go" id="phAct"><span>🎬</span><b>Act a shot</b><small>Record yourself with the front or back camera, in time with the board</small></button>
     <button class="hm-b" id="phGo"><span>🎥</span><b>Move the camera</b><small>Use the phone as the camera for a shot's move</small></button>
-    <a class="hm-b" href="postcam.html" style="text-decoration:none"><span>🎞️</span><b>Post cam on a clip</b><small>Handheld and zooms over a finished clip, for the edit</small></a>
+    <button class="hm-b" id="phPost"><span>🎞️</span><b>Post cam on a clip</b><small>Handheld and zooms over a finished clip, for the edit</small></button>
+    <button class="hm-b" id="phCloud"><span>☁️</span><b>Cloud</b><small id="phCloudS">Sign in to keep every take in your private cloud</small></button>
     <div class="hm-link" id="phLinkBox"></div>
     ${standalone ? '' : `<div class="hm-tip">${ios ? 'Full screen: tap <b>Share</b> then <b>Add to Home Screen</b>, and open the board from there.' : 'Tip: add this page to your Home Screen to open it full screen.'}</div>`}
     <div id="phWhy" class="hm-tip"></div></div>`;
@@ -528,6 +529,16 @@ function phoneMode() {
       c.on('close', () => { if (conn === c) { conn = null; linkState(); g('phLink').textContent = 'reconnecting...'; g('phLink').style.color = ''; } });
     };
     peer.on('error', e => { if (!conn) g('phLink').textContent = e.type === 'peer-unavailable' ? 'computer not found' : 'link problem: ' + e.type; linkState(); tryAgain(); }); };
+  // Post cam runs inside the app, in a full-screen layer (postcam.html?embed=1); it reads clips from and saves moves to the cloud
+  g('phPost').onclick = () => { fullscreen(); let o = document.getElementById('pcLayer');
+    if (!o) { o = document.createElement('iframe'); o.id = 'pcLayer'; o.allow = 'fullscreen; accelerometer; gyroscope; autoplay';
+      o.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:80;background:#000'; document.body.appendChild(o); }
+    o.src = 'postcam.html?embed=1&v=' + Date.now(); o.style.display = 'block'; };
+  addEventListener('message', e => { if (e.data === 'postcam-close') { const o = document.getElementById('pcLayer'); if (o) { o.style.display = 'none'; o.src = 'about:blank'; } } });
+  g('phCloud').onclick = () => window.__cloud ? window.__cloud.open() : null;
+  const cloudLine = st => { const el = document.getElementById('phCloudS'); if (!el) return;
+    el.textContent = !st.user ? 'Sign in to keep every take in your private cloud' : st.pending ? `Saving ${st.pending}... (${st.user.email})` : `Every take is saved (${st.user.email})`; };
+  if (window.__cloud) window.__cloud.onChange(cloudLine); else addEventListener('cloud-ready', () => window.__cloud.onChange(cloudLine));
   g('phAct').onclick = () => { fullscreen(); start.style.display = 'none'; window.__actFromHome = true; window.__act && window.__act.open(); };
   window.__phoneHome = home;
   g('phGo').onclick = async () => { fullscreen(); if (localStorage.getItem(KEY + '-phone-ori') === 'land' && window.__phoneOriLock) window.__phoneOriLock();
