@@ -8,7 +8,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 
 const URL_ = 'https://qoakgzmbhepdmhavmima.supabase.co', KEY_ = 'sb_publishable_8UNE8pQ-9PuOI0-YFj8WwQ_FVZR2Pbw';
 // arriving from an invite or reset email: the link signs this browser in; then the person picks their own password once
-const FROM_LINK = /type=(invite|recovery)/.test(location.hash);
+const FROM_LINK = /type=(invite|recovery|magiclink)/.test(location.hash);
 const sb = createClient(URL_, KEY_, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'ai-studio-cloud' } });
 const P = window.PROJECT || {}, SLUG = P.key || 'previz', NAME = P.title || SLUG, BUCKET = 'studio';
 const KINDS = { act: 'Act take', camera: 'Camera move', postcam: 'Post cam', generation: 'Generated', finish: 'Finished', reference: 'Reference', other: 'Other' };
@@ -105,21 +105,26 @@ const ui = () => {
   async function render() {
     const In = s.querySelector('.in');
     if (user && needPw) { In.innerHTML = `<h2>Pick your password</h2><div class="muted">You are signed in on this device as ${user.email}. Pick a password so your other devices (your phone) can sign in.</div>
-      <input id="cP1" type="password" autocomplete="new-password" placeholder="New password (8 or more characters)"><button class="go" id="cSet">Save password</button><div class="muted" id="cM"></div>`;
+      <input id="cP1" type="password" autocomplete="new-password" placeholder="New password (8 or more characters)"><div class="row"><button class="go" id="cSet">Save password</button><button id="cSkip">Skip</button></div><div class="muted" id="cM"></div>`;
+      In.querySelector('#cSkip').onclick = () => { needPw = false; render(); };
       In.querySelector('#cSet').onclick = async () => { const pw = In.querySelector('#cP1').value; const m = t => In.querySelector('#cM').textContent = t;
         if (pw.length < 8) return m('8 or more characters.'); m('...'); const r = await sb.auth.updateUser({ password: pw }); if (r.error) return m(r.error.message);
         needPw = false; render(); }; return; }
     if (!user) { In.innerHTML = `<div class="row"><h2 style="flex:1">Cloud</h2><button id="cX">Close</button></div>
       <div class="muted">Sign in once on each device. Your takes, camera moves and results are kept in your private cloud and only you can see them.</div>
       <input id="cE" type="email" autocomplete="email" placeholder="Email"><input id="cP" type="password" autocomplete="current-password" placeholder="Password">
-      <div class="row"><button class="go" id="cIn">Sign in</button><button id="cUp">Create account</button></div><div class="muted" id="cM"></div>`;
+      <div class="row"><button class="go" id="cIn">Sign in</button><button id="cLink">Email me a sign-in link</button></div>
+      <div class="muted">No password yet, or forgot it? Type your email and tap <b>Email me a sign-in link</b>. Open the link on this device: it signs you in and lets you pick a password.</div><div class="muted" id="cM"></div>`;
       In.querySelector('#cX').onclick = close; const m = t => In.querySelector('#cM').textContent = t;
       const go = async up => { const email = In.querySelector('#cE').value.trim(), password = In.querySelector('#cP').value; if (!email || password.length < 8) return m('Email, and a password of 8 or more characters.');
         m('...'); const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } }) : await sb.auth.signInWithPassword({ email, password });
-        if (r.error) return m(r.error.message); if (up && !r.data.session) return m('Check your email and tap the confirm link, then sign in here.'); render(); };
-      In.querySelector('#cIn').onclick = () => go(false); In.querySelector('#cUp').onclick = () => go(true); return; }
-    In.innerHTML = `<div class="row"><h2 style="flex:1">${NAME}</h2><button id="cX">Close</button></div><div class="muted">${user.email} · <span id="cQ"></span> <a href="#" id="cOut" style="color:#a9a7a4">Sign out</a></div><div id="cL" class="muted">Loading...</div>`;
-    In.querySelector('#cX').onclick = close; In.querySelector('#cOut').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); render(); };
+        if (r.error) return m(/invalid/i.test(r.error.message) ? 'That email and password do not match. If you have not picked a password yet, use Email me a sign-in link.' : r.error.message); if (up && !r.data.session) return m('Check your email and tap the confirm link, then sign in here.'); render(); };
+      In.querySelector('#cIn').onclick = () => go(false);
+      In.querySelector('#cLink').onclick = async () => { const email = In.querySelector('#cE').value.trim(); if (!email) return m('Type your email first.'); m('...');
+        const r = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname + location.search } });
+        m(r.error ? r.error.message : 'Sent. Open the email on this device and tap the link (check spam).'); }; return; }
+    In.innerHTML = `<div class="row"><h2 style="flex:1">${NAME}</h2><button id="cX">Close</button></div><div class="muted">${user.email} · <span id="cQ"></span> <a href="#" id="cPw" style="color:#a9a7a4">Set password</a> · <a href="#" id="cOut" style="color:#a9a7a4">Sign out</a></div><div id="cL" class="muted">Loading...</div>`;
+    In.querySelector('#cX').onclick = close; In.querySelector('#cPw').onclick = e => { e.preventDefault(); needPw = true; render(); }; In.querySelector('#cOut').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); render(); };
     In.querySelector('#cQ').textContent = pending ? `${pending} waiting to upload` : 'all saved';
     let rows = []; try { rows = await list(); } catch (e) { In.querySelector('#cL').textContent = 'Could not load: ' + e.message; return; }
     const L = In.querySelector('#cL'); L.className = ''; if (!rows.length) { L.innerHTML = '<div class="muted">Nothing saved yet. Act a shot, move the camera or use Post cam: each take lands here.</div>'; return; }
