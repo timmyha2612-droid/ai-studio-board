@@ -51,9 +51,10 @@ const $ = id => document.getElementById(id), cv = $('cv'), cx2 = cv.getContext('
 const vid = document.createElement('video'); vid.playsInline = true; vid.preload = 'auto'; vid.muted = false;
 let name = 'clip', W = 1080, H = 1920, ready = false;
 // camera state in clip pixels: aim point (where the zoom goes), current centre, zoom (1 = clip width fills the frame)
-let ax = 0, ay = 0, px = 0, py = 0, z = 1.05, zt = 1.05, hold = null, crash = false, lastTap = 0;
-let g0 = null, gx = 0, gy = 0, gyroOn = true, rec = null, lastKeys = null, zPrev = 1.05, blur = 0;
-const MINZ = 1.05, MAXZ = 3.2, K = 0.9;   // K: clip widths per radian of phone turn (a real lens: the same turn moves more when zoomed)
+let ax = 0, ay = 0, px = 0, py = 0, z = 1.12, zt = 1.12, hold = null, crash = false, lastTap = 0;
+let g0 = null, gx = 0, gy = 0, gyroOn = true, rec = null, lastKeys = null, zPrev = 1.12, blur = 0;
+const MINZ = 1.12, MAXZ = 3.2,   // MINZ leaves a little picture around the frame so the hand can move without leaving the clip
+      K = 0.9;   // K: clip widths per radian of phone turn (a real lens: the same turn moves more when zoomed)
 
 $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; name = f.name.replace(/\.[^.]+$/, '');
   vid.src = URL.createObjectURL(f); vid.load(); vid.onloadedmetadata = () => { W = vid.videoWidth; H = vid.videoHeight;
@@ -75,7 +76,7 @@ const showAim = (sx, sy) => { const a = $('aim'); a.style.left = sx + 'px'; a.st
 cv.addEventListener('pointerdown', e => { if (!ready) return; const now = performance.now(); [ax, ay] = toClip(e.clientX, e.clientY);
   showAim(e.clientX, e.clientY);
   if (now - lastTap < 300) { crash = !crash; zt = crash ? Math.min(MAXZ, Math.max(z, 1.1) * 1.65) : MINZ; hold = null; lastTap = 0; return; }
-  lastTap = now; hold = { t0: now }; });
+  lastTap = now; hold = { t0: now }; zt = z; });
 const up = () => { if (hold && performance.now() - hold.t0 > 200 && !crash) zt = MINZ; hold = null; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 
@@ -100,7 +101,8 @@ $('save').onclick = async () => { if (!lastKeys) return; const txt = JSON.string
 let last = performance.now();
 function tick(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (ready) {
-    if (hold && !crash && now - hold.t0 > 200) { const held = (now - hold.t0 - 200) / 1000, rate = 0.12 + Math.min(0.6, held * held * 0.5); zt = Math.min(MAXZ, z * Math.exp(rate * dt * 4)); }
+    // hold: a creep (about 15% a second) that surges into a crash (about 80% a second) the longer you hold, like the reel
+    if (hold && !crash && now - hold.t0 > 200) { const held = (now - hold.t0 - 200) / 1000, rate = 0.15 + Math.min(0.65, held * held * 0.45); zt = Math.min(MAXZ, zt * Math.exp(rate * dt)); }
     // zoom follows its target like a hand on a zoom rocker: fast moves overshoot a touch, then settle
     const k = crash || zt === MINZ ? 10 : 7; z += (zt - z) * Math.min(1, dt * k);
     // aim drifts to the tap point; the gyro adds the hand's turn (a fixed angle moves the view more when zoomed)
@@ -112,7 +114,7 @@ function tick(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const s = (cv.width / W) * z; cx2.setTransform(1, 0, 0, 1, 0, 0); cx2.fillStyle = '#000'; cx2.fillRect(0, 0, cv.width, cv.height);
     cx2.setTransform(s, 0, 0, s, cv.width / 2 - px * s, cv.height / 2 - py * s); if (vid.readyState >= 2) cx2.drawImage(vid, 0, 0, W, H);
     $('zoomv').textContent = z.toFixed(2) + 'x';
-    if (rec && !vid.paused && vid.currentTime !== rec.t) { rec.t = vid.currentTime; rec.keys.push([vid.currentTime, z, px / W, py / H]); }
+    if (rec && !vid.paused && vid.currentTime - rec.t >= 1 / 30) { rec.t = vid.currentTime; rec.keys.push([vid.currentTime, z, px / W, py / H]); }
   }
   requestAnimationFrame(tick); }
 requestAnimationFrame(tick);
