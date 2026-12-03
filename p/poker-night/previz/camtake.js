@@ -425,7 +425,7 @@ function phoneMode() {
   let pairStream = null, pairT = 0;
   const pairClose = () => { pair.style.display = 'none'; clearInterval(pairT); if (pairStream) pairStream.getTracks().forEach(t => t.stop()); pairStream = null; linkState(); };
   const useCode = code => { code = String(code || '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''); if (code.length < 4) { g('ppMsg').textContent = 'That code looks too short.'; return; }
-    LINK = code; localStorage.setItem(KEY + '-phone-code', code); history.replaceState(null, '', location.pathname + '?phone=' + code);
+    LINK = code; localStorage.setItem(KEY + '-phone-code', code); history.replaceState(null, '', location.pathname + '?phone=' + code + location.hash);
     g('ppMsg').textContent = 'Connecting...'; if (peerNow) { try { peerNow.destroy(); } catch (e) {} peerNow = null; } conn = null; linkUp();
     const t0 = Date.now(), w = setInterval(() => { if (conn && conn.open) { clearInterval(w); pairClose(); msg('Linked to your computer.'); }
       else if (Date.now() - t0 > 15000) { clearInterval(w); g('ppMsg').textContent = 'Computer not found. Is the board open there with Phone cam clicked, and is it the same code?'; } }, 300); };

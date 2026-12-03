@@ -105,7 +105,7 @@
   // the phone version (Tim, 2 Dec 2026: "if i access the page on my phone we will have the phone version"): a phone opening the board
   // goes to the phone page, with the link code it was given last time (or none). ?desktop keeps the full board.
   { const q = new URLSearchParams(location.search), mobile = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
-    if (mobile && !q.has('phone') && !q.has('desktop')) { location.replace(location.pathname + '?phone=' + (localStorage.getItem(KEY + '-phone-code') || 'solo')); return; } }   // the timing as written in shots.js (the editor's reset check uses this)
+    if (mobile && !q.has('phone') && !q.has('desktop')) { location.replace(location.pathname + '?phone=' + (localStorage.getItem(KEY + '-phone-code') || 'solo') + location.hash); return; } }   // the timing as written in shots.js (the editor's reset check uses this)
   // applies shot lengths (frames per shot id) to the shots, from the shot file's timing; the phone calls it with the computer's lengths
   window.__applyDurs = D => { const src = window.__SHOTS_SRC_F; let t = src[0][0]; SH.forEach((s, i) => { const L = Math.max(6, Math.min(Math.max(96, src[i][1] - src[i][0]), (D && D[s.id]) || (src[i][1] - src[i][0]))); s.f = [t, t + L]; t += L; }); };
   const SIG = JSON.stringify(window.__SHOTS_SRC_F); if (localStorage.getItem(KEY + '-durations-src') !== SIG) { localStorage.removeItem(KEY + '-durations'); localStorage.setItem(KEY + '-durations-src', SIG); }   // lengths edited for an older shot file do not carry over
