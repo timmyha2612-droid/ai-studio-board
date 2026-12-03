@@ -19,13 +19,14 @@
   body.editing { grid-template-columns: var(--stage-w, 440px) 6px minmax(800px, 1fr);   /* Theatre's keyframe panel is at least 800 px wide */
     grid-template-rows: minmax(0, 1fr) 6px var(--keys-h, 40vh); grid-template-areas: "stage vsplit side" "stage vsplit hsplit" "stage vsplit keys"; }
   #stage { grid-area:stage; min-width:0; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:safe center; padding:16px; gap:10px; overflow-y:auto;
-    --cw: min(100%, calc((100vh - 176px) * 0.5625)); }   /* room for the bar and two rows of buttons; take tools below scroll into view */
+    --cw: min(100%, calc((100vh - 196px) * 0.5625)); }   /* room for the bar and two rows of buttons; take tools below scroll into view */
   #stage > * { flex:none; }
   body.editing .head, body.editing #psub, body.editing #info { margin-right:292px; }   /* Theatre's own panel sits in the top right corner */   /* the 9:16 frame fills the column, limited by the window height */
   canvas { width:var(--cw); height:auto; aspect-ratio:9 / 16; border-radius:6px; background:#000; display:block; }
-  #side { grid-area:side; min-width:0; min-height:0; background:var(--panel); padding:18px 20px 0; overflow:hidden; display:flex; flex-direction:column; }
+  #side { grid-area:side; min-width:0; min-height:0; background:var(--panel); padding:18px 20px 0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; }
   #side > * { flex:none; }
-  #side > #list { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-bottom:10px; margin-right:-8px; padding-right:8px; }
+  #side > #list { flex:none; padding-bottom:14px; }   /* the whole panel scrolls as one, so the title and status never get pushed out */
+  details.fx summary { cursor:pointer; color:#bdbbb8; font-size:12px; margin-top:8px; width:max-content; }
   .split { position:relative; z-index:3; background:#161618; transition:background .12s; touch-action:none; }
   .split::after { content:''; position:absolute; inset:0; margin:auto; border-radius:2px; background:#3a3a3f; }
   #vsplit { grid-area:vsplit; cursor:col-resize; } #vsplit::after { width:2px; height:36px; }
@@ -46,10 +47,17 @@
   details.help kbd { background:#2b2b2f; border:1px solid #3a3a3f; border-radius:3px; padding:0 5px; font:11px ui-monospace, monospace; color:#e8e6e3; }
   details.help table { border-spacing:0 3px; margin-top:6px; } details.help td:first-child { padding-right:12px; white-space:nowrap; }
   .shot { border-left:3px solid var(--acc); padding:8px 10px; background:#232326; border-radius:4px; margin-bottom:12px; }
-  .shot b { font-size:15px; } .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .shot b { font-size:15px; } .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .shot .st { display:flex; gap:8px; align-items:center; } .shot .what { margin-top:4px; }
+  .facts { display:grid; grid-template-columns:max-content 1fr; gap:3px 12px; margin:10px 0 2px; font-size:12px; } .facts dt { color:var(--dim); } .facts dd { margin:0; color:#cfcdca; }
+  #tc b { color:var(--ink); font-weight:600; } #tc span { opacity:.7; }
+  #bar { touch-action:none; }
+  #acts button small { display:block; color:var(--dim); font-size:11px; font-weight:400; margin-top:1px; } #acts button.on small { color:#ffe1de; }
+  .ct-bar #ctRec { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
   .tag { background:#2e2e33; border-radius:3px; padding:1px 6px; font-size:12px; color:#cfcdca; }
   .scene { color:var(--dim); font-size:12px; margin-top:8px; }
-  #controls { display:flex; flex-direction:column; gap:8px; width:var(--cw); }
+  #controls { display:flex; flex-direction:column; gap:8px; width:min(100%, max(var(--cw), 400px)); }   /* never narrower than its four buttons */
+  .head #cloudB { position:static; height:auto; padding:3px 10px; border-radius:12px; font:inherit; font-size:12px; background:#26262a; border:1px solid #33333a; color:#cfcdca; backdrop-filter:none; flex:none; cursor:pointer; }
   .tb { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
   button, select { font:inherit; }
   button { background:#2b2b2f; color:var(--ink); border:1px solid #3a3a3f; border-radius:6px; padding:5px 10px; cursor:pointer; }
@@ -57,7 +65,8 @@
   button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid #6fa8dc; outline-offset:1px; }
   #play { min-width:74px; background:var(--ink); color:#111; border-color:var(--ink); font-weight:600; }
   #recmode { background:#2b2b2f; color:var(--ink); border:1px solid #3a3a3f; border-radius:6px; padding:5px 6px; margin-left:auto; }
-  #acts button { flex:1 1 auto; padding:7px 10px; white-space:nowrap; }
+  #acts { display:grid; grid-template-columns:repeat(4, 1fr); } #acts button { padding:7px 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  #acts button small { overflow:hidden; text-overflow:ellipsis; }
   #tc { font-variant-numeric: tabular-nums; color:var(--dim); font-size:12px; white-space:nowrap; }
   body.one-shot #prev, body.one-shot #next { display:none; }
   #bar { position:relative; height:34px; width:var(--cw); background:#1b1b1d; border-radius:4px; cursor:pointer; }
@@ -81,7 +90,7 @@
   <div id="controls">
     <div class="tb"><button id="prev" title="Previous shot (Shift + left arrow)" aria-label="Previous shot">&#9198;</button><button id="play" title="Play or pause (Space)">Play</button><button id="next" title="Next shot (Shift + right arrow)" aria-label="Next shot">&#9197;</button><span id="tc"></span>
       <select id="recmode" title="What the preview shows. Look: the coloured board. Clay: the grey camera-only board (also what Render MP4 saves). My takes: the board with your kept acting takes cut in on their shots" aria-label="View"><option value="look">View: look</option><option value="clay">View: clay</option><option value="takes">View: my takes</option></select></div>
-    <div class="tb" id="acts"><button id="rec" title="Render this shot's board clip to an MP4 (720x1280, 24 fps) into render/mp4">Render MP4</button></div>
+    <div class="tb" id="acts"><button id="rec" title="Render this shot's board clip to an MP4 (720x1280, 24 fps) into render/mp4">Render MP4<small>save this clip</small></button></div>
   </div>
 </div>
 <div id="side">
@@ -171,6 +180,8 @@ const P = window.PROJECT || {}; const KEY = (P.key || 'previz');
 document.getElementById('ptitle').textContent = (P.title || 'Previz') + ' previz'; document.title = document.getElementById('ptitle').textContent; document.getElementById('psub').textContent = P.sub || '';
 document.getElementById('psub').onclick = e => e.currentTarget.classList.toggle('open');
 document.body.classList.toggle('one-shot', window.SHOTS.length < 2);
+{ const t = setInterval(() => { const c = document.getElementById('cloudB'), e = document.getElementById('editb'); if (!c || document.body.classList.contains('phone')) return;   // the cloud button joins the header instead of floating over the page
+    if (c.parentNode !== e.parentNode) e.parentNode.insertBefore(c, e); clearInterval(t); }, 400); setTimeout(() => clearInterval(t), 15000); }
 { const eb = document.getElementById('editb'), q = new URLSearchParams(location.search), on = q.has('edit');   // the camera editor, as a button (no need to know ?edit)
   eb.classList.toggle('on', on); eb.textContent = on ? 'Editing cameras' : 'Edit cameras'; eb.title = on ? 'Close the camera editor (your keyframes are kept)' : eb.title;
   eb.onclick = () => { on ? q.delete('edit') : q.set('edit', ''); q.delete('go'); location.search = '?' + [...q.keys()].map(k => q.get(k) ? k + '=' + encodeURIComponent(q.get(k)) : k).join('&'); }; }
@@ -212,6 +223,7 @@ const herm = (t, a, b) => (t * t * t - 2 * t * t + t) * a + (-2 * t * t * t + 3 
 let ease = t => herm(t, 1, 1);   // default: already moving, never still-move-still
 const V = a => new THREE.Vector3(...a);
 
+const tcText = f => `<b>${(f / 24).toFixed(2)}</b> / ${(END / 24).toFixed(2)} s <span>· frame ${f}</span>`;
 function shotAt(f) { return SH.find(s => f >= s.f[0] && f < s.f[1]) || SH[SH.length - 1]; }
 function camAt(s, t) {   // one timing curve over the whole shot; 3+ keys run on a smooth spline, never straight segments
   if (window.__live && window.__live.id === s.id) return window.__live.get();   // camera takes (camtake.js): the fly cam or the phone is driving this shot
@@ -253,7 +265,7 @@ function draw() {
   if (window.__thSync && !window.__thBusy) { window.__thSync(frame); return; }   // Theatre.js edit mode: the board frame moves Theatre's playhead and shot
   if (window.__viewClay()) {   // view menu on "clay" (Tim, 2 Dec 2026): the whole timeline plays as the grey clay board
     const s = shotAt(frame), L = s.f[1] - s.f[0]; window.__clipFrame(s.id, frame - s.f[0] + Math.floor((window.__CLIP - L) / 2), true);
-    document.getElementById('head').style.left = (frame / END * 100) + '%'; document.getElementById('tc').textContent = `frame ${frame} / ${END}  ·  ${(frame / 24).toFixed(2)}s`; renderInfo(s); return; }
+    document.getElementById('head').style.left = (frame / END * 100) + '%'; document.getElementById('tc').innerHTML = tcText(frame); renderInfo(s); return; }
   const s = shotAt(frame); const t = (frame - s.f[0]) / Math.max(1, (s.f[1] - s.f[0] - 1));
   ease = u => herm(u, s.ein ?? 1, s.eout ?? 1);
   stage(s, t, frame);
@@ -263,20 +275,23 @@ function draw() {
   scene.overrideMaterial = null;
   R.render(scene, cam);
   document.getElementById('head').style.left = (frame / END * 100) + '%';
-  const sec = (frame / 24).toFixed(2); document.getElementById('tc').textContent = `frame ${frame} / ${END}  ·  ${sec}s`;
+  document.getElementById('tc').innerHTML = tcText(frame);
   renderInfo(s);
 }
 function renderInfo(s) {
   const sc = window.SCENES[s.scene];
-  const pickers = window.__thCard ? window.__thCard(s) : `<span class="tag">${s.size_angle}</span><span class="tag">${s.move}</span>`;
-  document.getElementById('info').innerHTML = `<div class="shot"><b>#${s.id}</b> · ${s.purpose}
-    <div class="row">${pickers}<span class="tag">POV: ${s.pov}</span><span class="tag">${s.f[1] - s.f[0]} f</span>${s.world ? `<span class="tag">${s.world}</span>` : ''}</div>
-    <div class="scene">Composition: ${s.composition}</div>
-    <div class="scene">Scene: ${sc.place}, ${sc.time} · Mood: ${sc.mood} · Blocking: ${sc.blocking} · Light: ${sc.light}</div></div>`;
+  const pickers = window.__thCard ? `<div class="row">${window.__thCard(s)}</div>` : '';
+  const fact = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
+  document.getElementById('info').innerHTML = `<div class="shot"><div class="st"><b>#${s.id}</b><span class="tag">${+((s.f[1] - s.f[0]) / 24).toFixed(2)} s</span>${s.world ? `<span class="tag">${s.world}</span>` : ''}</div>
+    <div class="what">${s.purpose.replace(/^S\d+\s*/, '')}</div>${pickers}
+    <details class="fx"${window.__factsOpen ? ' open' : ''}><summary>Shot details</summary><dl class="facts">${fact('Framing', s.size_angle)}${fact('Move', s.move)}${fact('POV', s.pov)}${fact('Composition', s.composition)}${fact('Place', [sc.place, sc.time].filter(Boolean).join(', '))}${fact('Mood', sc.mood)}${fact('Blocking', sc.blocking)}${fact('Light', sc.light)}</dl></details></div>`;
   SH.forEach(x => x.el.classList.toggle('on', x === s));
-  s.el && s.el.scrollIntoView({ block: 'nearest' });   // v27: keep the current shot in view in the scrolling list
+  if (s.el && renderInfo.last !== s.id && SH.length > 1) { if (renderInfo.last != null) s.el.scrollIntoView({ block: 'nearest' }); }   // only when the shot changes, so playing never drags the panel
+  renderInfo.last = s.id;
 }
 window.__renderInfo = renderInfo;
+window.__factsOpen = !new URLSearchParams(location.search).has('edit');   // details open on the plain board, folded while the camera editor needs the room
+document.getElementById('info').addEventListener('toggle', e => { if (e.target.classList.contains('fx')) window.__factsOpen = e.target.open; }, true);
 let last = 0, acc = 0;
 function loop(ts) { if (playing) { acc += (ts - last) / 1000; while (acc >= 1 / 24) { acc -= 1 / 24; frame = (frame + 1) % END; } draw(); } last = ts; requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
@@ -287,7 +302,9 @@ const play = document.getElementById('play'); play.onclick = () => {
   playing = !playing; play.textContent = playing ? 'Pause' : 'Play'; };
 const jump = d => { const i = SH.indexOf(shotAt(frame)); const n = SH[Math.max(0, Math.min(SH.length - 1, i + d))]; frame = n.f[0]; draw(); };
 document.getElementById('prev').onclick = () => jump(-1); document.getElementById('next').onclick = () => jump(1);
-bar.onclick = e => { const r = bar.getBoundingClientRect(); frame = Math.round((e.clientX - r.left) / r.width * END); draw(); };
+{ const at = e => { const r = bar.getBoundingClientRect(); frame = Math.max(0, Math.min(END - 1, Math.round((e.clientX - r.left) / r.width * END))); draw(); }; let down = false;   // click or drag the bar to scrub
+  bar.addEventListener('pointerdown', e => { down = true; bar.setPointerCapture(e.pointerId); if (playing) play.click(); at(e); e.preventDefault(); });
+  bar.addEventListener('pointermove', e => { if (down) at(e); }); const up = () => { down = false; }; bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up); }
 // Space always means play/pause (Tim, 1 Dec 2026): caught first, before a focused button or select or the Theatre studio can also take it
 // (a focused Play button used to get the key too, so it toggled twice and looked dead). Typing in a number or text box still works.
 addEventListener('keydown', e => { if (e.code !== 'Space') return; const t = e.composedPath()[0], typing = t && (t.isContentEditable || (t.tagName === 'INPUT' && !/button|checkbox|range/.test(t.type)) || t.tagName === 'TEXTAREA');
@@ -301,7 +318,7 @@ window.__frameNow = () => frame; window.__camAt = camAt; window.__shotAt = shotA
 // Render MP4 (Tim, 1 Dec 2026: canvas-record). Encodes the current shot's 4 s board clip (96 frames, 24 fps) in the browser with
 // WebCodecs at the board-ref size (720x1280) and posts it to the local receiver (tools/board_server.py on :8765), which saves it into
 // render/mp4 without overwriting. In ?edit the shot is the one being edited, so your Theatre keys are in the clip.
-{ const rec = document.getElementById('rec'), mode = document.getElementById('recmode');
+{ const rec = document.getElementById('rec'), mode = document.getElementById('recmode'), REC_HTML = rec.innerHTML;
   mode.addEventListener('change', () => { localStorage.setItem(KEY + '-view', mode.value); draw(); });
   window.__renderMp4 = async (id, clay = true, tag = '') => { const { Recorder, Encoders } = await import('./vendor/bundles/canvas-record.mjs');
     const was = playing; if (playing) play.click(); const W = canvas.width, Hh = canvas.height; R.setSize(720, 1280, false); window.__thBusy = true;   // Theatre must not redraw the board between our frames
@@ -313,11 +330,11 @@ window.__frameNow = () => frame; window.__camAt = camAt; window.__shotAt = shotA
         const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.mp4'; document.body.appendChild(a); a.click(); a.remove(); return 'Downloads/' + name + '.mp4'; }
       const res = await fetch(`${window.__SRV}/mp4/${name}.mp4`, { method: 'POST', body: blob }); if (!res.ok) throw new Error('receiver said ' + res.status);
       return await res.text();
-    } finally { R.setSize(W, Hh, false); window.__camonly = false; window.__thBusy = false; draw(); rec.textContent = 'Render MP4'; } };
+    } finally { R.setSize(W, Hh, false); window.__camonly = false; window.__thBusy = false; draw(); rec.innerHTML = REC_HTML; } };
   rec.onclick = async () => { if (rec.disabled) return; rec.disabled = true; const id = window.__th ? window.__th.active : shotAt(frame).id;
     try { const where = await window.__renderMp4(id, mode.value === 'clay'); rec.textContent = 'Saved'; rec.title = where; console.log('Render MP4 saved:', where); }
     catch (e) { console.error(e); rec.textContent = /fetch|receiver/i.test(String(e)) ? 'Receiver off' : 'Failed'; }
-    finally { setTimeout(() => { rec.textContent = 'Render MP4'; rec.disabled = false; }, 2500); } }; }
+    finally { setTimeout(() => { rec.innerHTML = REC_HTML; rec.disabled = false; }, 2500); } }; }
 // One frame of a shot's 4 s board clip (96 frames at 24 fps, slot centred): the scene keeps animating through the
 // handles; the camera holds its slot path and the spin/dutch roll carries on at the slot's rate.
 window.__clipFrame = (id, n, camonly) => { window.__camonly = !!camonly;
@@ -383,7 +400,7 @@ draw();
     camAt(id) { const r = shots[id], pos = window.__thPos; if (pos != null && Math.abs(r.sheet.sequence.position - pos) > 1e-4) r.sheet.sequence.position = pos;
       const v = r.obj.value; r.s.hand = v.handheld; return { p: new THREE.Vector3(v.position.x, v.position.y, v.position.z), q: new THREE.Vector3(v.target.x, v.target.y, v.target.z), lens: v.lens }; } };
   const pre = r => Math.floor((window.__CLIP - (r.s.f[1] - r.s.f[0])) / 2);   // clip frame n <-> film frame: g = f0 - pre + n
-  const ui = () => { document.getElementById('head').style.left = (frame / END * 100) + '%'; document.getElementById('tc').textContent = `frame ${frame} / ${END}  ·  ${(frame / 24).toFixed(2)}s  ·  editing shot ${active}`; };
+  const ui = () => { document.getElementById('head').style.left = (frame / END * 100) + '%'; document.getElementById('tc').innerHTML = tcText(frame) + (SH.length > 1 ? ` <span>· editing shot ${active}</span>` : ''); };
   const render = n => { const r = shots[active]; if (!r.obj.value['use this camera']) r.s.hand = r.hand0; window.__clipFrame(active, Math.max(0, Math.min(window.__CLIP - 1, n)), window.__viewClay()); };
   const select = id => { if (id === active) return; active = id; try { studio.setSelection([shots[id].obj]); } catch (e) {} };
   // board -> Theatre: stepping, scrubbing or playing the film moves Theatre to that shot and that moment of its clip

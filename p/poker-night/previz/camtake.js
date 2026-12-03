@@ -178,7 +178,7 @@ function makeReview(box, opts) {
       g.strokeStyle = col; g.lineWidth = 1.5 * dpr; g.beginPath(); v.forEach((x, i) => { const X = i / k * c.width, Y = (0.15 + 0.7 * (1 - (x - lo) / r)) * c.height; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); }); };
   q('.takes').addEventListener('click', e => { const i = e.target.dataset.t; if (i == null) return; st.cur = +i; st.a = 0; st.len = Math.min(CLIP, K()); draw(); });
   q('.fit').onclick = () => { st.len = CLIP; draw(); }; q('.all').onclick = () => { st.a = 0; st.len = K(); draw(); };
-  const setPv = on => { st.pv = on; st.pv0 = performance.now(); q('.pv').textContent = on ? 'Stop' : 'Preview'; q('.pv').classList.toggle('on', on); };
+  const setPv = on => { st.pv = on; st.pv0 = performance.now(); q('.pv').textContent = on ? 'Pause preview' : 'Preview'; q('.pv').classList.toggle('on', on); };
   q('.pv').onclick = () => setPv(!st.pv);
   q('.dis').onclick = () => { st.takes.splice(st.cur, 1); if (!st.takes.length) return close(); st.cur = Math.min(st.cur, st.takes.length - 1); st.a = 0; st.len = Math.min(CLIP, K()); draw(); };
   q('.re').onclick = () => { close(); opts.retake(); };
@@ -214,8 +214,8 @@ if (PHONE) phoneMode(); else desktopMode();
 // =====================================================================================================================
 function desktopMode() {
   const controls = document.getElementById('controls'); if (!controls) return;
-  const flyB = $('button'); flyB.className = 'ct-btn'; flyB.textContent = 'Fly cam'; flyB.title = 'Move the camera by hand and record a take into this shot (needs ?edit)';
-  const phB = $('button'); phB.className = 'ct-btn'; phB.textContent = 'Phone cam'; phB.title = 'Use your phone as the camera (gyro and thumb sticks)';
+  const flyB = $('button'); flyB.className = 'ct-btn'; flyB.innerHTML = 'Fly cam<small>mouse and keys</small>'; flyB.title = 'Move the camera by hand and record a take into this shot (needs ?edit)';
+  const phB = $('button'); phB.className = 'ct-btn'; phB.innerHTML = 'Phone cam<small>use your phone</small>'; phB.title = 'Use your phone as the camera (gyro and thumb sticks)';
   (document.getElementById('acts') || controls).prepend(flyB, phB);
   const bar = $('div'); bar.className = 'ct-bar'; controls.after(bar);
   bar.innerHTML = `<span id="ctHelp"></span><span style="margin-left:auto"></span><select class="ct-btn" id="ctTrack" title="Soft tracking: keeps what you pick in or near the centre"></select><button class="ct-btn" id="ctSet">Settings</button>
@@ -343,10 +343,12 @@ function phoneMode() {
     .ph { position:fixed; z-index:10; color:#fff; font:13px system-ui; }
     .ph button, .ph select { font:600 15px system-ui; color:#fff; background:#000a; border:1px solid #fff4; border-radius:12px; padding:0 14px; min-height:44px; min-width:44px; }
     .ph-zone { position:fixed; top:0; bottom:0; z-index:5; touch-action:none; }
-    .ph-zone .hint { position:absolute; bottom:150px; left:0; right:0; text-align:center; font:12px system-ui; color:#fff8; pointer-events:none; }
+    .ph-zone .hint { position:absolute; bottom:215px; left:0; right:0; text-align:center; font:12px system-ui; color:#fff8; pointer-events:none; }
     .ph-zone + .ph-zone { border-left:1px dashed #ffffff22; }
     .ph-base { position:fixed; z-index:6; border-radius:50%; border:2px solid #fff6; background:#0004; pointer-events:none; display:none; }
     .ph-knob { position:fixed; z-index:7; width:56px; height:56px; margin:-28px 0 0 -28px; border-radius:50%; background:#fffd; pointer-events:none; display:none; }
+    .ph-chips { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-bottom:10px; } .ph-chips button { pointer-events:auto; min-height:38px; font:500 13px system-ui; border-radius:19px; padding:0 12px; }
+    .ph-sheet .ct-review .send { flex:1 1 100%; order:9; min-height:48px; font-size:16px; font-weight:600; }
     .ph-rec { width:74px; height:74px; border-radius:50% !important; background:#d84b3c !important; border:4px solid #fff !important; padding:0 !important; }
     .ph-rec.on { border-radius:16px !important; }
     #phStart .hm-in { width:min(100%, 420px); display:flex; flex-direction:column; gap:14px; text-align:left; }
@@ -391,13 +393,14 @@ function phoneMode() {
   `; document.head.appendChild(st);
   const top = $('div'); top.className = 'ph ph-top'; top.style.cssText = 'left:0;right:0;top:0;padding:10px;padding-top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center;background:linear-gradient(#000a,#0000)';
   top.innerHTML = `<button id="phHome" aria-label="Home">⌂</button><button id="phPrev">&lsaquo;</button><b id="phShot" style="font-size:16px">#1</b><button id="phNext">&rsaquo;</button>
-    <span id="phLink" style="margin-left:auto;font-size:12px;opacity:.8">linking...</span><button id="phTrack" aria-label="Tracking">◎ Track</button><button id="phOri" aria-label="Landscape or portrait" title="Hold the phone sideways or upright">⟳</button><button id="phGear" aria-label="Settings">⚙</button>`;
+    <button id="phLink" title="Link to your computer" style="margin-left:auto;font-size:13px;font-weight:500">linking...</button><button id="phGear" aria-label="Settings">⚙</button>`;
   if (SH.length < 2) { top.querySelector('#phPrev').style.display = top.querySelector('#phNext').style.display = 'none'; }
   const bot = $('div'); bot.className = 'ph ph-bot'; bot.style.cssText = 'left:0;right:0;bottom:0;padding:10px 14px;padding-bottom:max(14px,env(safe-area-inset-bottom));background:linear-gradient(#0000,#000b);pointer-events:none';
-  bot.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;pointer-events:auto"><span>Lens</span><input id="phLens" type="range" min="0" max="1" step="0.001" style="flex:1">
+  bot.innerHTML = `<div class="ph-chips"><button id="phTrack">◎ Track</button><button id="phOri"></button><button id="phReset" title="Back to the shot's start camera">↺ Restart</button></div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;pointer-events:auto"><span>Lens</span><input id="phLens" type="range" min="0" max="1" step="0.001" style="flex:1">
       <b id="phMm" style="width:52px;text-align:right">50 mm</b></div>
     <div style="display:flex;align-items:center;justify-content:center;gap:16px"><button id="phAim" style="pointer-events:auto">Re-centre</button>
-      <button class="ph-rec" id="phRec" aria-label="Record" style="pointer-events:auto"></button><button id="phReset" title="Back to the shot's start camera" style="pointer-events:auto">Restart</button></div>
+      <button class="ph-rec" id="phRec" aria-label="Record" style="pointer-events:auto"></button><span style="width:92px"></span></div>
     <div id="phMsg" style="text-align:center;margin-top:8px;font-size:12px;opacity:.85;min-height:16px"></div>`;
   const zL = $('div'); zL.className = 'ph-zone'; zL.style.cssText = 'left:0;width:50%'; zL.innerHTML = '<div class="hint">move</div>';
   const zR = $('div'); zR.className = 'ph-zone'; zR.style.cssText = 'right:0;width:50%'; zR.innerHTML = '<div class="hint">up / down · turn</div>';
@@ -479,7 +482,7 @@ function phoneMode() {
   const ORI = KEY + '-phone-ori', wantLand = () => localStorage.getItem(ORI) === 'land', isLand = () => matchMedia('(orientation: landscape)').matches;
   const setCwL = () => { const c = document.querySelector('#stage canvas'); document.body.style.setProperty('--cwL', (c && c.offsetWidth ? c.offsetWidth : innerHeight * 0.5625) + 'px'); };
   const lockOri = async () => { try { fullscreen(); if (screen.orientation && screen.orientation.lock) { await screen.orientation.lock(wantLand() ? 'landscape' : 'portrait'); return true; } } catch (e) {} return false; };
-  const oriLabel = () => { g('phOri').textContent = wantLand() ? '▯' : '▭'; g('phOri').title = wantLand() ? 'Back to upright' : 'Hold the phone sideways'; };
+  const oriLabel = () => { g('phOri').textContent = wantLand() ? '▯ Upright' : '▭ Sideways'; g('phOri').title = wantLand() ? 'Back to upright' : 'Hold the phone sideways'; };
   // the page turns itself when Sideways is on but the screen did not rotate; the gyro and the thumbs are turned to match
   const oriApply = () => { const phys = isLand(), rot = wantLand() && !phys, was = !!window.__rot; window.__rot = rot;
     document.documentElement.classList.toggle('rot', rot); document.body.classList.toggle('land', phys || rot);
@@ -517,6 +520,7 @@ function phoneMode() {
   stick(zL, (x, y) => { mx = x; my = y; }); stick(zR, (x, y) => { rx = x; ry = y; });
   const openShot = i => { idx = (i + ids.length) % ids.length; const id = ids[idx]; g('phShot').textContent = '#' + id; clock.rec = null; g('phRec').classList.remove('on'); if (review.open) review.close();
     lastStart = null; useStart(id, null); if (conn && conn.open) send({ t: 'shot', id }); };   // start from this page's copy at once; the computer's camera replaces it when it answers
+  g('phLink').onclick = () => pairOpen();   // the link state is a button: tap it to link or change the computer
   g('phHome').onclick = () => { clock.rec = null; g('phRec').classList.remove('on'); home(); };
   g('phPrev').onclick = () => openShot(idx - 1); g('phNext').onclick = () => openShot(idx + 1);
   g('phReset').onclick = () => openShot(idx); g('phAim').onclick = () => { recentre(); msg('Re-centred: hold the phone where it is comfortable.'); };
@@ -554,7 +558,8 @@ function phoneMode() {
   g('phGo').onclick = async () => { fullscreen(); if (localStorage.getItem(KEY + '-phone-ori') === 'land' && window.__phoneOriLock) window.__phoneOriLock();
     try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const p = await DeviceOrientationEvent.requestPermission(); if (p !== 'granted') throw new Error('denied'); } }
     catch (e) { g('phWhy').textContent = 'Motion access was refused: you can still aim with the right stick. Allow motion in Safari settings and reload to use the gyro.'; }
-    start.style.display = 'none'; setTimeout(() => { if (!gyro) msg('No gyro on this device: turn with the right stick.'); }, 1500); };
+    start.style.display = 'none'; msg('Tilt the phone to aim · left thumb moves · right thumb: height and turn');
+    setTimeout(() => { if (!gyro) msg('No gyro on this device: turn with the right stick.'); }, 1500); };
   useStart(ids[0], null); if (LINK) linkUp(); else { g('phLink').textContent = 'not linked'; linkState(); }
 
   // the loop

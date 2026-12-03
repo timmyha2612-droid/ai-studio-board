@@ -372,6 +372,6 @@ function room() {
   window.__act = { open, close, st, store, forget };
   if (PHONE) return;   // on the phone the acting room opens from the home screen
   const controls = document.getElementById('controls'); if (!controls) return;
-  const b = $('button'); b.textContent = 'Act'; b.title = 'Record yourself acting this shot with the webcam, in time with the board (motion and performance reference)';
+  const b = $('button'); b.innerHTML = 'Act<small>record yourself</small>'; b.title = 'Record yourself acting this shot with the webcam, in time with the board (motion and performance reference)';
   const acts = document.getElementById('acts') || controls, rb = document.getElementById('rec'); rb && rb.parentNode === acts ? acts.insertBefore(b, rb) : acts.appendChild(b); b.onclick = open;
 }
