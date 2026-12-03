@@ -7,10 +7,12 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
 const URL_ = 'https://qoakgzmbhepdmhavmima.supabase.co', KEY_ = 'sb_publishable_8UNE8pQ-9PuOI0-YFj8WwQ_FVZR2Pbw';
+// arriving from an invite or reset email: the link signs this browser in; then the person picks their own password once
+const FROM_LINK = /type=(invite|recovery)/.test(location.hash);
 const sb = createClient(URL_, KEY_, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'ai-studio-cloud' } });
 const P = window.PROJECT || {}, SLUG = P.key || 'previz', NAME = P.title || SLUG, BUCKET = 'studio';
 const KINDS = { act: 'Act take', camera: 'Camera move', postcam: 'Post cam', generation: 'Generated', finish: 'Finished', reference: 'Reference', other: 'Other' };
-let user = null, projectId = null, shotIds = {}, pending = 0, listeners = [];
+let needPw = FROM_LINK, user = null, projectId = null, shotIds = {}, pending = 0, listeners = [];
 const emit = () => listeners.forEach(f => { try { f(state()); } catch (e) {} });
 const state = () => ({ user: user && { id: user.id, email: user.email }, pending, project: projectId });
 
@@ -102,6 +104,11 @@ const ui = () => {
   const close = () => { s.style.display = 'none'; };
   async function render() {
     const In = s.querySelector('.in');
+    if (user && needPw) { In.innerHTML = `<h2>Pick your password</h2><div class="muted">You are signed in on this device as ${user.email}. Pick a password so your other devices (your phone) can sign in.</div>
+      <input id="cP1" type="password" autocomplete="new-password" placeholder="New password (8 or more characters)"><button class="go" id="cSet">Save password</button><div class="muted" id="cM"></div>`;
+      In.querySelector('#cSet').onclick = async () => { const pw = In.querySelector('#cP1').value; const m = t => In.querySelector('#cM').textContent = t;
+        if (pw.length < 8) return m('8 or more characters.'); m('...'); const r = await sb.auth.updateUser({ password: pw }); if (r.error) return m(r.error.message);
+        needPw = false; render(); }; return; }
     if (!user) { In.innerHTML = `<div class="row"><h2 style="flex:1">Cloud</h2><button id="cX">Close</button></div>
       <div class="muted">Sign in once on each device. Your takes, camera moves and results are kept in your private cloud and only you can see them.</div>
       <input id="cE" type="email" autocomplete="email" placeholder="Email"><input id="cP" type="password" autocomplete="current-password" placeholder="Password">
@@ -129,6 +136,7 @@ const ui = () => {
         try { await navigator.clipboard.writeText(u); bt.textContent = 'Copied'; } catch (e) { prompt('Link (works for 7 days):', u); } } });
   }
   window.__cloudOpen = () => { s.style.display = 'block'; render(); };
+  if (FROM_LINK) { const go = () => { if (user) { s.style.display = 'block'; render(); } else setTimeout(go, 300); }; go(); }
 };
 if (document.body) ui(); else addEventListener('DOMContentLoaded', ui);
 
