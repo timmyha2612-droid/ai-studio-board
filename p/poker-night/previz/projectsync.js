@@ -4,14 +4,17 @@
 // localhost:8765 or the GitHub Pages copy) loads it and saves to it. The phone gets what it needs from the computer over its link.
 // Without the helper the board works as before, saved in this browser only; the status line under the shot card says which.
 // Camera keyframes are read from and written to the editor (?edit) only; other pages keep the server's copy as it is.
-const qs = new URLSearchParams(location.search); if (qs.get('phone')) { window.__srvUp = false; throw 0; }   // the phone page never saves to the project
+const qs = new URLSearchParams(location.search), PHONE = !!qs.get('phone'); if (PHONE) window.__srvUp = false;   // the phone page never saves to the project
 const P = window.PROJECT || {}, KEY = P.key || 'previz', SRV = window.__SRV;
 const LS = { durations: KEY + '-durations', picks: KEY + '-shot-picks', bases: KEY + '-shot-base', kept: KEY + '-act-kept' };
 const STAMP = KEY + '-sync-stamp', PENDING = KEY + '-sync-cams';
 const readLS = () => Object.fromEntries(Object.entries(LS).map(([k, key]) => [k, JSON.parse(localStorage.getItem(key) || '{}')]));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const wait = f => new Promise(r => { const t = setInterval(() => { const v = f(); if (v) { clearInterval(t); r(v); } }, 100); });
-const status = $s => { const el = document.getElementById('psync'); if (el) el.innerHTML = $s; };
+const status = (cls, text, tip) => { const el = document.getElementById('psync'); if (!el) return; el.className = 'chip ' + cls; el.innerHTML = '<span class="dot"></span>' + text; el.title = tip || ''; };
+// is the board helper really there? A plain web server on the same address answers too, but cannot save (it used to be taken for the helper)
+const ping = async () => { const c = new AbortController(), t = setTimeout(() => c.abort(), 2500);
+  try { const r = await fetch(SRV + '/api/ping', { cache: 'no-store', signal: c.signal }); clearTimeout(t); const j = r.ok ? await r.json() : null; return !!(j && j.ok); } catch (e) { return false; } };
 const get = async () => { const c = new AbortController(), t = setTimeout(() => c.abort(), 2500);
   try { const r = await fetch(SRV + '/api/state/' + KEY, { cache: 'no-store', signal: c.signal }); clearTimeout(t); return r.status === 404 ? { stamp: 0, data: {} } : r.ok ? r.json() : null; }
   catch (e) { return null; } };
@@ -20,10 +23,10 @@ const put = async data => { const stamp = Date.now(); try { const r = await fetc
 const EDIT = qs.has('edit');
 const v = () => window.__th && window.__thExport ? window.__thExport().v : null;
 
-(async () => {
-  const s = await get();
+if (!PHONE) (async () => {
+  const s = (await ping()) ? await get() : null;
   window.__srvUp = !!s;   // the other parts of the board (Keep, Render MP4) only call the helper when this is true
-  if (!s) { status('<span style="color:#8b8a88">○ Saved in this browser only. Double-click <b>Start board.command</b> in the board folder to save to the project.</span>'); return; }
+  if (!s) { status('', 'This browser only', 'Your work is saved in this browser only, and videos go to Downloads. To save into the project folder, open the board by double-clicking Start board.command in the board folder.'); return; }
   const local = readLS(), localStamp = +(localStorage.getItem(STAMP) || 0), d = s.data || {};
   // 1. the server is newer: bring its work into this browser (lengths, picks and takes need a reload to show; cameras do not)
   if (s.stamp > localStamp) {
@@ -37,12 +40,13 @@ const v = () => window.__th && window.__thExport ? window.__thExport().v : null;
   if (EDIT) { await wait(() => window.__thExport && window.__thImport);
     const pend = JSON.parse(localStorage.getItem(PENDING) || 'null'); localStorage.removeItem(PENDING);
     if (pend && pend.cams && pend.v === v()) window.__thImport(pend.cams); }
-  status('<span style="color:#6fdc8c">● Saved to the project</span> <span style="color:#8b8a88">(state/' + KEY + '.json in the board folder)</span>');
+  const TIP = 'Your work is saved in the project folder: state/' + KEY + '.json, videos in render/';
+  status('ok', 'Saved to project', TIP);
   // 3. from now on, every change is saved to the project (checked every 2 s)
   let last = JSON.stringify(EDIT ? { ...readLS(), ...window.__thExport() } : readLS()), busy = false;
   if (s.stamp <= localStamp && !same(JSON.parse(last), { ...Object.fromEntries(Object.keys(LS).map(k => [k, d[k] || {}])), ...(EDIT ? { v: d.v, cams: d.cams } : {}) })) await put(JSON.parse(last));
   setInterval(async () => { if (busy) return; const now = JSON.stringify(EDIT ? { ...readLS(), ...window.__thExport() } : readLS()); if (now === last) return;
     busy = true; const ok = await put(JSON.parse(now)); busy = false;
-    if (ok) { last = now; status('<span style="color:#6fdc8c">● Saved to the project</span> <span style="color:#8b8a88">' + new Date().toLocaleTimeString() + '</span>'); }
-    else status('<span style="color:#ffcf6b">● Could not reach the board helper: changes are kept in this browser and saved when it is back.</span>'); }, 2000);
+    if (ok) { last = now; status('ok', 'Saved to project', TIP + ' · last saved ' + new Date().toLocaleTimeString()); }
+    else status('warn', 'Not saving', 'Could not reach the board helper: changes are kept in this browser and saved when it is back. Start it again with Start board.command.'); }, 2000);
 })();

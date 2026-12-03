@@ -2,8 +2,8 @@
 """The board's project helper (Tim, 2 Dec 2026: "save work to the project").
 
 Run it on the Mac from the board folder (or double-click "Start board.command"):
-    python3 tools/board_server.py
-It serves the board at http://localhost:8765/ and keeps the board's work in the project folder, so every browser that
+    python3 tools/board_server.py [folder] [port]
+It serves the board at http://localhost:8765/ (the launcher picks the next free port when another board has that one) and keeps the board's work in the project folder, so every browser that
 opens the board on this Mac (the local copy or the GitHub Pages copy) sees the same thing, and Claude can read it:
   state/<project key>.json     shot lengths, camera keyframes per shot, picks, kept acting takes (GET / PUT /api/state/<key>)
   render/acting/<name>.mp4     kept acting takes (POST /act/<name>.mp4|webm)
@@ -13,9 +13,9 @@ Local only: it listens on 127.0.0.1 and answers only the board's own pages.
 import json, os, re, sys, time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-PORT = 8765
-ORIGINS = {"http://localhost:8765", "http://127.0.0.1:8765", "https://timmyha2612-droid.github.io"}
+ROOT = os.path.realpath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8765   # 8765 unless the launcher found it taken by another board
+ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}", "https://timmyha2612-droid.github.io"}
 MAX_STATE, MAX_VIDEO = 20_000_000, 500_000_000
 
 
@@ -58,7 +58,7 @@ class H(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/ping":
-            return self.reply(200, json.dumps({"ok": True, "root": ROOT}), "application/json")
+            return self.reply(200, json.dumps({"ok": True, "helper": "board", "root": ROOT}), "application/json")
         m = re.fullmatch(r"/api/state/([A-Za-z0-9_\-]{1,60})", self.path)
         if m:
             if not self.allowed(): return self.reply(403)

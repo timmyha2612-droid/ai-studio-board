@@ -18,8 +18,10 @@
     grid-template-areas: "stage vsplit side"; }
   body.editing { grid-template-columns: var(--stage-w, 440px) 6px minmax(800px, 1fr);   /* Theatre's keyframe panel is at least 800 px wide */
     grid-template-rows: minmax(0, 1fr) 6px var(--keys-h, 40vh); grid-template-areas: "stage vsplit side" "stage vsplit hsplit" "stage vsplit keys"; }
-  #stage { grid-area:stage; min-width:0; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; gap:10px;
-    --cw: min(100%, calc((100vh - 132px) * 0.5625)); }   /* the 9:16 frame fills the column, limited by the window height */
+  #stage { grid-area:stage; min-width:0; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:safe center; padding:16px; gap:10px; overflow-y:auto;
+    --cw: min(100%, calc((100vh - 176px) * 0.5625)); }   /* room for the bar and two rows of buttons; take tools below scroll into view */
+  #stage > * { flex:none; }
+  body.editing .head, body.editing #psub, body.editing #info { margin-right:292px; }   /* Theatre's own panel sits in the top right corner */   /* the 9:16 frame fills the column, limited by the window height */
   canvas { width:var(--cw); height:auto; aspect-ratio:9 / 16; border-radius:6px; background:#000; display:block; }
   #side { grid-area:side; min-width:0; min-height:0; background:var(--panel); padding:18px 20px 0; overflow:hidden; display:flex; flex-direction:column; }
   #side > * { flex:none; }
@@ -32,20 +34,41 @@
   #keys { grid-area:keys; display:none; background:#161618; }   /* Theatre's keyframe panel is laid over this cell */
   body.editing #hsplit, body.editing #keys { display:block; }
   body.resizing, body.resizing * { user-select:none !important; }
-  h1 { font-size:16px; margin:0 0 2px; } .sub { color:var(--dim); font-size:12px; margin-bottom:14px; }
+  h1 { font-size:17px; margin:0; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .head { display:flex; gap:8px; align-items:center; margin-bottom:4px; }
+  .sub { color:var(--dim); font-size:12px; margin-bottom:12px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; cursor:pointer; }
+  .sub.open { display:block; }
+  .chip { flex:none; font-size:12px; padding:3px 10px; border-radius:12px; background:#26262a; color:#cfcdca; border:1px solid #33333a; white-space:nowrap; }
+  button.chip { cursor:pointer; } button.chip:hover { background:#303036; } button.chip.on { background:var(--ink); color:#111; border-color:var(--ink); }
+  .chip .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:#8b8a88; vertical-align:baseline; }
+  .chip.ok .dot { background:#6fdc8c; } .chip.warn .dot { background:#ffcf6b; }
+  details.help { color:var(--dim); font-size:12px; margin:10px 0 0; } details.help summary { cursor:pointer; color:#bdbbb8; width:max-content; }
+  details.help kbd { background:#2b2b2f; border:1px solid #3a3a3f; border-radius:3px; padding:0 5px; font:11px ui-monospace, monospace; color:#e8e6e3; }
+  details.help table { border-spacing:0 3px; margin-top:6px; } details.help td:first-child { padding-right:12px; white-space:nowrap; }
   .shot { border-left:3px solid var(--acc); padding:8px 10px; background:#232326; border-radius:4px; margin-bottom:12px; }
   .shot b { font-size:15px; } .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
   .tag { background:#2e2e33; border-radius:3px; padding:1px 6px; font-size:12px; color:#cfcdca; }
   .scene { color:var(--dim); font-size:12px; margin-top:8px; }
-  #controls { display:flex; gap:8px; align-items:center; width:var(--cw); flex-wrap:wrap; }
-  button { background:#2b2b2f; color:var(--ink); border:1px solid #3a3a3f; border-radius:4px; padding:4px 10px; cursor:pointer; }
-  #tc { font-variant-numeric: tabular-nums; color:var(--dim); margin-left:auto; font-size:12px; }
+  #controls { display:flex; flex-direction:column; gap:8px; width:var(--cw); }
+  .tb { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  button, select { font:inherit; }
+  button { background:#2b2b2f; color:var(--ink); border:1px solid #3a3a3f; border-radius:6px; padding:5px 10px; cursor:pointer; }
+  button:hover { background:#34343a; } button:disabled { opacity:.5; cursor:default; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid #6fa8dc; outline-offset:1px; }
+  #play { min-width:74px; background:var(--ink); color:#111; border-color:var(--ink); font-weight:600; }
+  #recmode { background:#2b2b2f; color:var(--ink); border:1px solid #3a3a3f; border-radius:6px; padding:5px 6px; margin-left:auto; }
+  #acts button { flex:1 1 auto; padding:7px 10px; white-space:nowrap; }
+  #tc { font-variant-numeric: tabular-nums; color:var(--dim); font-size:12px; white-space:nowrap; }
+  body.one-shot #prev, body.one-shot #next { display:none; }
   #bar { position:relative; height:34px; width:var(--cw); background:#1b1b1d; border-radius:4px; cursor:pointer; }
   .blk { position:absolute; top:0; height:100%; border-right:1px solid #111; font-size:9px; color:#ddd; overflow:hidden; padding:2px; }
   #head { position:absolute; top:-3px; width:2px; height:40px; background:#fff; }
-  .note { color:var(--dim); font-size:12px; margin-top:16px; }
-  #list div { font-size:12px; padding:3px 0; border-bottom:1px solid #262629; cursor:pointer; color:#bdbbb8; }
-  #list div.on { color:#fff; }
+  .note { color:var(--dim); font-size:12px; margin-top:12px; }
+  #list { margin-top:8px; }
+  #list div { font-size:12px; padding:6px 8px; border-radius:6px; cursor:pointer; color:#bdbbb8; align-items:flex-start !important; }
+  #list div:hover { background:#222225; }
+  #list div.on { color:#fff; background:#26262a; }
+  #list div > span:last-child { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .pick { background:#2e2e33; color:#e8e6e3; border:1px solid #45454b; border-radius:3px; font-size:12px; padding:1px 4px; }
   .pick label { color:#8b8a88; margin-right:4px; }
 </style>
@@ -55,13 +78,24 @@
 <div id="stage">
   <canvas id="c" width="540" height="960"></canvas>
   <div id="bar"><div id="head"></div></div>
-  <div id="controls"><button id="play">Play</button><button id="prev">&lt;</button><button id="next">&gt;</button><button id="rec" title="Render this shot's 4 s board clip to an MP4 (720x1280, 24 fps) into render/mp4">Render MP4</button><select id="recmode" title="What the preview shows. look: the coloured board. clay: the grey camera-only board (also what Render MP4 saves). my takes: the board with your kept acting takes cut in on their shots"><option value="look">look</option><option value="clay">clay</option><option value="takes">my takes</option></select><span id="tc"></span></div>
+  <div id="controls">
+    <div class="tb"><button id="prev" title="Previous shot (Shift + left arrow)" aria-label="Previous shot">&#9198;</button><button id="play" title="Play or pause (Space)">Play</button><button id="next" title="Next shot (Shift + right arrow)" aria-label="Next shot">&#9197;</button><span id="tc"></span>
+      <select id="recmode" title="What the preview shows. Look: the coloured board. Clay: the grey camera-only board (also what Render MP4 saves). My takes: the board with your kept acting takes cut in on their shots" aria-label="View"><option value="look">View: look</option><option value="clay">View: clay</option><option value="takes">View: my takes</option></select></div>
+    <div class="tb" id="acts"><button id="rec" title="Render this shot's board clip to an MP4 (720x1280, 24 fps) into render/mp4">Render MP4</button></div>
+  </div>
 </div>
 <div id="side">
-  <h1 id="ptitle">Previz</h1>
-  <div class="sub" id="psub"></div>
+  <div class="head"><h1 id="ptitle">Previz</h1><span class="chip" id="phchip" style="display:none"></span><span class="chip" id="psync" title="Checking where your work is saved"><span class="dot"></span>Checking...</span>
+    <button class="chip" id="editb" title="Show or hide the camera editor (keyframes, Fly cam and Phone cam takes)">Edit cameras</button></div>
+  <div class="sub" id="psub" title="Click to show all"></div>
   <div id="info"></div>
-  <div class="note" id="psync" style="margin-top:8px"></div><div class="note" id="pnote">Space: play/pause. Left/right: step a frame. Shift + left/right: jump a shot. Click the bar to scrub. Render MP4 saves this shot's 4 s clip to render/mp4 (needs the board helper: Start board.command). Open with ?edit for the Theatre.js camera editor.</div>
+  <div class="note" id="pnote"></div>
+  <details class="help"><summary>Shortcuts and help</summary><table>
+    <tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr><tr><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>Step one frame (with <kbd>Shift</kbd>: jump a shot)</td></tr>
+    <tr><td>Click the bar</td><td>Jump to that moment</td></tr><tr><td>Fly cam</td><td>Move the camera with the mouse and <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, record with <kbd>R</kbd></td></tr>
+    <tr><td>Phone cam</td><td>Use your phone as the camera: scan the code once, then it links by itself</td></tr>
+    <tr><td>Act</td><td>Record yourself acting the shot with the webcam (or the phone)</td></tr>
+    <tr><td>Render MP4</td><td>Saves the board clip to render/mp4 when the board was opened with <b>Start board.command</b>, otherwise to Downloads</td></tr></table></details>
   <div id="list"></div>
 </div>
 <div id="vsplit" class="split" role="separator" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
@@ -111,7 +145,8 @@
   const SIG = JSON.stringify(window.__SHOTS_SRC_F); if (localStorage.getItem(KEY + '-durations-src') !== SIG) { localStorage.removeItem(KEY + '-durations'); localStorage.setItem(KEY + '-durations-src', SIG); }   // lengths edited for an older shot file do not carry over
   const D = JSON.parse(localStorage.getItem(KEY + '-durations') || '{}'); if (Object.keys(D).length) window.__applyDurs(D);
   // the board helper (tools/board_server.py): this page itself when it serves the board, otherwise the same Mac's helper
-  window.__SRV = (location.port === '8765' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) ? '' : 'http://127.0.0.1:8765'; })();
+  // (any local address: the launcher moves to the next free port when another board has 8765; projectsync.js checks it really is the helper)
+  window.__SRV = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : 'http://127.0.0.1:8765'; })();
 </script>
 <script type="module">
 import * as THREE from 'three';
@@ -134,6 +169,11 @@ function person(m = M(0x1a1a1a)) { const g = new THREE.Group();
 // ---------- groups per scene (one per key in window.SCENES) ----------
 const P = window.PROJECT || {}; const KEY = (P.key || 'previz');
 document.getElementById('ptitle').textContent = (P.title || 'Previz') + ' previz'; document.title = document.getElementById('ptitle').textContent; document.getElementById('psub').textContent = P.sub || '';
+document.getElementById('psub').onclick = e => e.currentTarget.classList.toggle('open');
+document.body.classList.toggle('one-shot', window.SHOTS.length < 2);
+{ const eb = document.getElementById('editb'), q = new URLSearchParams(location.search), on = q.has('edit');   // the camera editor, as a button (no need to know ?edit)
+  eb.classList.toggle('on', on); eb.textContent = on ? 'Editing cameras' : 'Edit cameras'; eb.title = on ? 'Close the camera editor (your keyframes are kept)' : eb.title;
+  eb.onclick = () => { on ? q.delete('edit') : q.set('edit', ''); q.delete('go'); location.search = '?' + [...q.keys()].map(k => q.get(k) ? k + '=' + encodeURIComponent(q.get(k)) : k).join('&'); }; }
 const G = {}; for (const k of Object.keys(window.SCENES)) { G[k] = new THREE.Group(); scene.add(G[k]); }
 const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.1, far: 40 }); scene.add(sun, sun.target);
@@ -155,7 +195,7 @@ const setDur = (id, sec) => { const i0 = SH.findIndex(x => x.id === id), srcL = 
 window.__setDur = setDur; window.__resetDurs = () => { localStorage.removeItem(DKEY); location.reload(); };
 { const n = document.getElementById('pnote'), edited = Object.keys(durs).length, srcT = window.__SHOTS_SRC_F.at(-1)[1] - window.__SHOTS_SRC_F[0][0];
   const x = document.createElement('div'); x.style.cssText = 'margin-top:6px;display:flex;gap:8px;align-items:center';
-  x.innerHTML = `<span>Total <b style="color:#e8e6e3">${((END - SH[0].f[0]) / 24).toFixed(2)} s</b>${edited ? ` (was ${(srcT / 24).toFixed(2)} s in the shot file)` : ''}. Change a shot's length in its box (seconds, 0.25 to 4); later shots move.</span>` +
+  x.innerHTML = `<span>Total <b style="color:#e8e6e3">${((END - SH[0].f[0]) / 24).toFixed(2)} s</b>${edited ? ` (was ${(srcT / 24).toFixed(2)} s in the shot file)` : ''}${SH.length > 1 ? ' · change a shot\'s length in its box; later shots move' : ''}</span>` +
     (edited ? `<button onclick="__resetDurs()" style="font-size:12px;padding:1px 8px">Reset lengths</button>` : '');
   n.appendChild(x); }
 const list = document.getElementById('list'); SH.forEach(s => { const d = document.createElement('div'); d.style.cssText = 'display:flex;gap:8px;align-items:center';
@@ -220,11 +260,7 @@ function draw() {
   const c = camAt(s, Math.min(1, t)); cam.position.copy(c.p); cam.fov = vfov(c.lens); cam.updateProjectionMatrix(); cam.up.set(0, 1, 0);
   if (c.p.distanceTo(c.q) > 0 && Math.abs(c.p.x - c.q.x) + Math.abs(c.p.z - c.q.z) < 1e-3) cam.up.set(0, 0, -1);
   cam.lookAt(c.q); const roll = ((s.dutch || 0) + (s.spin || 0) * t) * Math.PI / 180; cam.rotateZ(roll);
-  if (false) {   // (old wireframe view, replaced by the clay view above) camera-only reference: wireframe on neutral grey, so a video model can read the camera but has no look to copy
-    if (!window.__wire) window.__wire = new THREE.MeshBasicMaterial({ color: 0x9a9a9a, wireframe: true });
-    scene.overrideMaterial = window.__wire; scene.background = new THREE.Color(0x3a3a3a); scene.fog = null;
-    if (G.dunes.userData.curtain) G.dunes.userData.curtain.visible = false;
-  } else scene.overrideMaterial = null;
+  scene.overrideMaterial = null;
   R.render(scene, cam);
   document.getElementById('head').style.left = (frame / END * 100) + '%';
   const sec = (frame / 24).toFixed(2); document.getElementById('tc').textContent = `frame ${frame} / ${END}  ·  ${sec}s`;
@@ -258,12 +294,10 @@ addEventListener('keydown', e => { if (e.code !== 'Space') return; const t = e.c
   if (typing) return; e.preventDefault(); e.stopImmediatePropagation(); if ((window.__live && window.__live.id) || window.__actOpen) return;   // a camera take or the acting room is running: Space does nothing
   if (!e.repeat) play.click(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }, true);
 addEventListener('keyup', e => { if (e.code === 'Space') { const t = e.composedPath()[0]; if (!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true);
-addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.shiftKey ? jump(1) : (frame = Math.min(END - 1, frame + 1), draw()); } if (e.key === 'ArrowLeft') { e.shiftKey ? jump(-1) : (frame = Math.max(0, frame - 1), draw()); } });
+addEventListener('keydown', e => { const t = e.composedPath()[0]; if (t && (t.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(t.tagName))) return;   // arrows inside a picker or a number box belong to it
+  if (e.key === 'ArrowRight') { e.shiftKey ? jump(1) : (frame = Math.min(END - 1, frame + 1), draw()); } if (e.key === 'ArrowLeft') { e.shiftKey ? jump(-1) : (frame = Math.max(0, frame - 1), draw()); } });
 window.__seek = f => { frame = f; draw(); return shotAt(f).id; };
 window.__frameNow = () => frame; window.__camAt = camAt; window.__shotAt = shotAt; window.__stopPlay = () => { if (playing) play.click(); };
-// L: #20 herd legs on/off (v25; legs are on by default, off brings back the legless lower mass)
-addEventListener('keydown', e => { if (e.key !== 'l' && e.key !== 'L') return; const t = e.composedPath()[0]; if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
-  window.__herdLegs = window.__herdLegs === false; draw(); });
 // Render MP4 (Tim, 1 Dec 2026: canvas-record). Encodes the current shot's 4 s board clip (96 frames, 24 fps) in the browser with
 // WebCodecs at the board-ref size (720x1280) and posts it to the local receiver (tools/board_server.py on :8765), which saves it into
 // render/mp4 without overwriting. In ?edit the shot is the one being edited, so your Theatre keys are in the clip.
@@ -334,7 +368,7 @@ draw();
     const tracks = {}, ids = {}; const add = (path, get) => { const tid = 't_' + path.join('_'); ids[JSON.stringify(path)] = tid;
       tracks[tid] = { type: 'BasicKeyframedTrack', __debugName: 'Camera:' + JSON.stringify(path), keyframes: keys.map((k, i) => kf(tid + '_' + i, at(k[0]), get(k))) }; };
     ['x', 'y', 'z'].forEach((c, i) => { add(['position', c], k => k[1][i]); add(['target', c], k => k[2][i]); }); add(['lens'], k => k[3]);
-    sheetsById['Shot ' + s.id.padStart(2, '0')] = { staticOverrides: { byObject: { Camera: { 'use this camera': s.id === '20', handheld: s.hand ?? 0 } } },
+    sheetsById['Shot ' + s.id.padStart(2, '0')] = { staticOverrides: { byObject: { Camera: { 'use this camera': false, handheld: s.hand ?? 0 } } },
       sequence: { type: 'PositionalSequence', length: window.__CLIP / 24, subUnitsPerUnit: 24, tracksByObject: { Camera: { trackIdByPropPath: ids, trackData: tracks } } } }; }
   const saved = Object.keys(localStorage).some(k => /^theatre/.test(k) && localStorage.getItem(k) && localStorage.getItem(k).includes('' + (P.title || 'Previz') + ' boards'));
   const project = core.getProject('' + (P.title || 'Previz') + ' boards', saved ? {} : { state: { sheetsById, definitionVersion: '0.4.0', revisionHistory: [] } }); const v3 = a => core.types.compound({ x: a[0], y: a[1], z: a[2] });
@@ -364,8 +398,8 @@ draw();
   for (const id in shots) { const r = shots[id]; core.onChange(r.sheet.sequence.pointer.position, () => fromTheatre(id)); r.obj.onValuesChange(() => fromTheatre(id)); }
   studio.onSelectionChange(sel => { const o = sel.find(x => x && x.address && x.address.sheetId); if (!o) return;
     const id = String(parseInt(o.address.sheetId.replace('Shot ', ''), 10)); if (shots[id] && id !== active) { active = id; fromTheatre(id); } });
-  if (qs.get('edit')) { const r = shots[active]; studio.setSelection([r.obj]);
-  }
+  // the active shot's camera is selected from the start, so the keyframe panel is never empty (it used to wait for a pick in Theatre's outline)
+  const selectNow = () => { try { studio.setSelection([shots[active].obj]); } catch (e) {} }; selectNow(); [400, 1500].forEach(ms => setTimeout(() => { if (!studio.selection.length) selectNow(); }, ms));
   [300, 1500, 4000, 8000].forEach(ms => setTimeout(() => window.__thSync(shots[active].s.f[0]), ms));
   // Camera move presets (Tim, 1 Dec 2026). Pick a move, set how far, Apply: it writes keyframes from 0 to 4 s on the selected shot
   // (starting from the camera as it is at 0 s), turns on "use this camera", and you refine it in the timeline.
@@ -426,7 +460,7 @@ draw();
       const k0 = ks[i], k1 = ks[Math.min(i + 1, ks.length - 1)], w = k1[0] > k0[0] ? ease(Math.min(1, Math.max(0, (u - k0[0]) / (k1[0] - k0[0])))) : 0, m = (x, y) => x + (y - x) * w;
       return [k0[1].map((x, j) => m(x, k1[1][j])), k0[2].map((x, j) => m(x, k1[2][j])), m(k0[3], k1[3])]; }); };
   const baseOf = id => { if (!bases[id]) { const r = shots[id]; window.__thBusy = true;
-      try { bases[id] = { use: id === '20', keys: picks[id] ? fromShots(id) : keyTimes(id).map(t => { r.sheet.sequence.position = t; const v = r.obj.value; return [[v.position.x, v.position.y, v.position.z], [v.target.x, v.target.y, v.target.z], v.lens]; }) };
+      try { bases[id] = { use: false, keys: picks[id] ? fromShots(id) : keyTimes(id).map(t => { r.sheet.sequence.position = t; const v = r.obj.value; return [[v.position.x, v.position.y, v.position.z], [v.target.x, v.target.y, v.target.z], v.lens]; }) };
         if (!picks[id]) bases[id].use = !!r.obj.value['use this camera']; r.sheet.sequence.position = 0; } finally { window.__thBusy = false; } saveBases(); }
     return bases[id]; };
   // the shot's own move, named: a preset when one fits the words in shots.js, otherwise the shot's own words

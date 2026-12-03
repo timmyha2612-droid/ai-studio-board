@@ -126,7 +126,7 @@ function room() {
         <div class="act-dim">Drag the yellow box to choose the cut.</div>
         <div class="act-row"><span class="act-dim cutinfo"></span><span class="sp"></span><span class="takes act-row"></span></div>
         <div class="act-strip"><div class="win"><div class="h l"></div><div class="h r"></div></div><div class="ph"></div></div>
-        <div class="act-row"><button class="act-chip pp" data-a="pp" title="Play / pause (Space, or tap the picture)">❚❚ Pause</button><button class="act-chip tk2" data-a="takes" title="All takes for this shot">Takes</button><button class="act-chip" data-a="fit">Fit 4 s</button><button class="act-chip" data-a="all">Whole take</button></div>
+        <div class="act-row"><button class="act-chip pp" data-a="pp" title="Play / pause (Space, or tap the picture)">❚❚ Pause</button><button class="act-chip tk2" data-a="takes" title="All takes for this shot">Takes</button><button class="act-chip" data-a="fit" title="Keep a part exactly as long as the board clip">Fit ${+(CLIP / 24).toFixed(1)} s</button><button class="act-chip" data-a="all">Whole take</button></div>
         <div class="act-row"><button class="act-b" data-a="rec">↺ Retake</button><button class="act-b go" data-a="keep">✓ Keep</button><button class="act-b" data-a="next">Keep, next →</button></div>
       </div>
       <div class="act-msg msg"></div>
@@ -138,8 +138,8 @@ function room() {
     <div class="act-sheet" data-sheet="opts"><div><div class="grab"></div><h3>Settings</h3>
       <div class="act-set">
         <span>Countdown</span><select data-s="count"><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select>
-        <span>Recording</span><select data-s="free"><option value="1">Free length, pick the cut after</option><option value="0">One 4 s clip, stops by itself</option></select>
-        <span>Takes in a row (4 s clip only)</span><select data-s="burst"><option value="1">1</option><option value="3">3</option><option value="5">5</option></select>
+        <span>Recording</span><select data-s="free"><option value="1">Free length, pick the cut after</option><option value="0">One clip (${+(CLIP / 24).toFixed(1)} s), stops by itself</option></select>
+        <span>Takes in a row (one clip only)</span><select data-s="burst"><option value="1">1</option><option value="3">3</option><option value="5">5</option></select>
         <span>Board ghost strength</span><input type="range" data-s="ghost" min="0" max="0.7" step="0.05">
         <span>Mirror the front camera</span><input type="checkbox" data-s="mirror">
         <span>Record sound</span><input type="checkbox" data-s="mic">
@@ -337,7 +337,7 @@ function room() {
     badge.classList.toggle('rec', st.phase === 'rec'); q('.act-vf').classList.toggle('rec', st.phase === 'rec');
     const rv = st.phase === 'review', pz = rv && takeV.paused; q('.act-vf').classList.toggle('paused', pz); q('.act-vf').classList.toggle('reviewing', rv);
     const ppb = q('.pp'); if (ppb) { const want = pz ? '▶ Play' : '❚❚ Pause'; if (ppb.textContent !== want) ppb.textContent = want; }
-    badge.textContent = st.phase === 'rec' && S.free ? `${(k / 24).toFixed(1)} s` : st.phase === 'rec' ? `${(n / 24).toFixed(1)} / 4.0 s${S.burst > 1 ? `  ·  ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? (curTake() && curTake().keptOff != null ? 'Kept take' : `Take ${takeName(st.cur)}`) : st.phase === 'count' ? 'Get ready' : 'Rehearsing';
+    badge.textContent = st.phase === 'rec' && S.free ? `${(k / 24).toFixed(1)} s` : st.phase === 'rec' ? `${(n / 24).toFixed(1)} / ${(CLIP / 24).toFixed(1)} s${S.burst > 1 ? `  ·  ${S.burst - st.left + 1} of ${S.burst}` : ''}` : st.phase === 'review' ? (curTake() && curTake().keptOff != null ? 'Kept take' : `Take ${takeName(st.cur)}`) : st.phase === 'count' ? 'Get ready' : 'Rehearsing';
     st.raf = requestAnimationFrame(tick); };
 
   const open = async () => { if (!mime) return alert('This browser cannot record video. Use Chrome.'); window.__stopPlay && window.__stopPlay(); window.__actOpen = st.open = true; el.classList.add('show');
@@ -370,9 +370,8 @@ function room() {
       lastF = f; requestAnimationFrame(viewTick); };
     requestAnimationFrame(viewTick); });
   window.__act = { open, close, st, store, forget };
-  if (PHONE) { wait(() => document.getElementById('phGear')).then(g => { const pb = $('button'); pb.textContent = 'Act'; pb.title = 'Record yourself acting a shot (front or rear camera)'; g.parentNode.insertBefore(pb, g); pb.onclick = open; }); return; }
+  if (PHONE) return;   // on the phone the acting room opens from the home screen
   const controls = document.getElementById('controls'); if (!controls) return;
   const b = $('button'); b.textContent = 'Act'; b.title = 'Record yourself acting this shot with the webcam, in time with the board (motion and performance reference)';
-  b.style.cssText = 'background:#2b2b2f;color:#e8e6e3;border:1px solid #3a3a3f;border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit';
-  controls.insertBefore(b, document.getElementById('tc')); b.onclick = open;
+  const acts = document.getElementById('acts') || controls, rb = document.getElementById('rec'); rb && rb.parentNode === acts ? acts.insertBefore(b, rb) : acts.appendChild(b); b.onclick = open;
 }

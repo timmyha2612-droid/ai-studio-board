@@ -49,7 +49,7 @@ const css = $('style'); css.textContent = `
 `; document.head.appendChild(css);
 
 // ---------- settings (FPS style), kept per browser ----------
-const DEF = { look: 1, lookSmooth: 0.3, move: 1, moveSmooth: 0.35, turn: 1, stick: 80, takeSmooth: 'Light', trackStrength: 0.5, trackZone: 0.25 };
+const DEF = { look: 1, lookSmooth: 0.3, move: 1, moveSmooth: 0.35, turn: 1, stick: 80, takeSmooth: 'Light', onePass: true, trackStrength: 0.5, trackZone: 0.25 };
 const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY + '-ct-settings') || '{}'));
 const saveS = () => localStorage.setItem(KEY + '-ct-settings', JSON.stringify(S));
 const SET_ROWS = [['look', 'Look sensitivity', 0.2, 3, 0.05, 'x'], ['lookSmooth', 'Look smoothing', 0, 1, 0.05, ''], ['move', 'Move speed', 0.1, 4, 0.05, 'x'],
@@ -58,12 +58,13 @@ const SET_ROWS = [['look', 'Look sensitivity', 0.2, 3, 0.05, 'x'], ['lookSmooth'
 const TRACK_ROWS = SET_ROWS.filter(r => r[0].startsWith('track'));
 const fmt = (k, v) => k === 'stick' ? String(Math.round(v)) : (+v).toFixed(2);
 const settingsHTML = (rows, full) => `<div class="ct-set">${rows.map(([k, l, a, b, st, u]) => `<span>${l}</span><input type="range" data-s="${k}" min="${a}" max="${b}" step="${st}" value="${S[k]}"><span class="v" data-v="${k}">${fmt(k, S[k])}${u}</span>`).join('')}
-  ${full ? `<span>Take smoothing</span><select data-s="takeSmooth" class="ct-btn" style="padding:2px 4px"><option>Off</option><option>Light</option><option>Heavy</option></select><span></span>` : ''}</div>
+  ${full ? `<span>Take smoothing</span><select data-s="takeSmooth" class="ct-btn" style="padding:2px 4px"><option>Off</option><option>Light</option><option>Heavy</option></select><span></span>
+    <span>Stop by itself after one pass of the clip</span><input type="checkbox" data-s="onePass" style="width:20px;height:20px;justify-self:start"><span></span>` : ''}</div>
   ${full ? `<div class="ct-row" style="margin-top:8px"><span class="sp"></span><button class="ct-btn" data-reset="1">Defaults</button></div>` : ''}`;
 const wireSettings = (box, rows, full = true) => { box.innerHTML = settingsHTML(rows, full); if (!full) { box.oninput = e => { const k = e.target.dataset.s; if (!k) return; S[k] = +e.target.value; saveS();
       const row = rows.find(r => r[0] === k), v = box.querySelector(`[data-v="${k}"]`); if (v && row) v.textContent = fmt(k, S[k]) + row[5]; }; return; }
-  box.querySelector('[data-s="takeSmooth"]').value = S.takeSmooth;
-  box.oninput = box.onchange = e => { const k = e.target.dataset.s; if (!k) return; S[k] = k === 'takeSmooth' ? e.target.value : +e.target.value; saveS();
+  box.querySelector('[data-s="takeSmooth"]').value = S.takeSmooth; box.querySelector('[data-s="onePass"]').checked = !!S.onePass;
+  box.oninput = box.onchange = e => { const k = e.target.dataset.s; if (!k) return; S[k] = k === 'takeSmooth' ? e.target.value : e.target.type === 'checkbox' ? e.target.checked : +e.target.value; saveS();
     const row = rows.find(r => r[0] === k), v = box.querySelector(`[data-v="${k}"]`); if (v && row) v.textContent = fmt(k, S[k]) + row[5]; };
   box.querySelector('[data-reset]').onclick = () => { Object.assign(S, DEF); saveS(); wireSettings(box, rows); }; };
 
@@ -135,7 +136,7 @@ const clock = { t0: performance.now(), rec: null };   // rec: { phase: 'count' |
 const startRec = () => { clock.rec = { phase: 'count', at: performance.now() + 3000, sm: [] }; };
 const runClock = (now, c) => { const r = clock.rec;
   if (r && r.phase === 'count') { if (now < r.at) return { n: 0 }; r.phase = 'rec'; r.at = now; }
-  if (r) { const k = Math.floor((now - r.at) / 1000 * 24); r.sm[k] = c; return { n: k % CLIP, k, done: k >= MAXK }; }
+  if (r) { const k = Math.floor((now - r.at) / 1000 * 24); r.sm[k] = c; return { n: k % CLIP, k, done: k >= MAXK || (S.onePass && k >= CLIP) }; }
   return { n: Math.floor((now - clock.t0) / 1000 * 24) % CLIP }; };
 
 // ---------- the overlay on the frame ----------
@@ -143,21 +144,23 @@ const canvas = document.getElementById('c'); const wrap = $('div'); wrap.classNa
 const badge = $('div'); badge.className = 'ct-badge'; badge.style.display = 'none'; const count = $('div'); count.className = 'ct-count'; wrap.append(badge, count);
 const ring = $('div', 'position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid #6fdc8c;border-radius:50%;box-shadow:0 0 0 1px #0008;pointer-events:none;display:none');
 const zoneEl = $('div', 'position:absolute;border:1px dashed #ffffff55;border-radius:50%;pointer-events:none;display:none;transform:translate(-50%,-50%);left:50%;top:50%');
-wrap.append(zoneEl, ring);
+const progEl = $('div', 'position:absolute;left:0;bottom:0;height:4px;width:0;background:#ffffffb0;pointer-events:none;display:none');   // where the clip is, so you know when the shot ends
+wrap.append(zoneEl, ring, progEl);
+const prog = (n, rec) => { if (n == null) { progEl.style.display = 'none'; return; } progEl.style.display = ''; progEl.style.width = (n / Math.max(1, CLIP - 1) * 100) + '%'; progEl.style.background = rec ? '#ff3b30' : '#ffffffb0'; };
 const trackOverlay = () => { const T = trackPoint(); if (!T) { ring.style.display = zoneEl.style.display = 'none'; return; }
   zoneEl.style.display = ''; zoneEl.style.width = (S.trackZone * 100) + '%'; zoneEl.style.height = (S.trackZone * 100) + '%';
   const p = T.clone().project(window.__cam); if (p.z > 1) { ring.style.display = 'none'; return; }
   ring.style.display = ''; ring.style.left = ((p.x + 1) / 2 * 100) + '%'; ring.style.top = ((1 - p.y) / 2 * 100) + '%'; };
-const overlay = (k, label) => { trackOverlay(); const r = clock.rec, recOn = r && r.phase === 'rec';
+const overlay = (k, label, n) => { trackOverlay(); const r = clock.rec, recOn = r && r.phase === 'rec'; prog(n, recOn);
   if (r && r.phase === 'count') { count.style.display = 'flex'; count.textContent = Math.ceil((r.at - performance.now()) / 1000); } else count.style.display = 'none';
-  badge.style.display = label || recOn ? '' : 'none'; badge.classList.toggle('rec', !!recOn); badge.textContent = recOn ? `REC  ${(k / 24).toFixed(1)} s` : label || ''; };
+  badge.style.display = label || recOn ? '' : 'none'; badge.classList.toggle('rec', !!recOn); badge.textContent = recOn ? `REC  ${(k / 24).toFixed(1)}${S.onePass ? ' / ' + (CLIP / 24).toFixed(1) : ''} s` : label || ''; };
 
 // ---------- review: pick the part of the take to keep ----------
 function makeReview(box, opts) {
   box.classList.add('ct-review');
   box.innerHTML = `<div class="ct-row"><b class="ttl"></b><span class="sp"></span><span class="takes ct-row"></span></div>
     <div class="ct-strip"><canvas class="trace"></canvas><div class="ct-win"><div class="h l"></div><div class="h r"></div></div><div class="ct-play"></div></div>
-    <div class="ct-row"><span class="info" style="color:#8b8a88"></span><span class="sp"></span><button class="ct-chip fit">${(CLIP / 24).toFixed(0)} s</button><button class="ct-chip all">All</button></div>
+    <div class="ct-row"><span class="info" style="color:#8b8a88"></span><span class="sp"></span><button class="ct-chip fit" title="Keep a part as long as the clip, so it plays at the speed you moved">Real speed</button><button class="ct-chip all" title="Keep the whole take">Whole take</button></div>
     <div class="ct-row" style="margin-top:8px"><button class="ct-btn pv">Preview</button><span class="sp"></span><button class="ct-btn dis">Discard</button><button class="ct-btn re">Retake</button><button class="ct-btn on send">Send to shot</button></div>`;
   const q = s => box.querySelector(s), strip = q('.ct-strip'), win = q('.ct-win'), head = q('.ct-play'), trace = q('.trace');
   const st = { takes: [], cur: -1, a: 0, len: CLIP, pv: false, pv0: 0, scrub: null, open: false };
@@ -166,7 +169,8 @@ function makeReview(box, opts) {
   const draw = () => { if (!T()) return; const k = K(), W = strip.clientWidth; clampWin();
     win.style.left = (st.a / k * 100) + '%'; win.style.width = (st.len / k * 100) + '%';
     q('.ttl').textContent = `Take ${st.cur + 1} · shot ${T().id} · ${(k / 24).toFixed(1)} s`;
-    q('.info').textContent = `From ${(st.a / 24).toFixed(1)} s · ${(st.len / 24).toFixed(1)} s kept · plays at ${Math.round(CLIP / st.len * 100)}% speed in the ${(CLIP / 24).toFixed(0)} s clip`;
+    const sp = st.len / CLIP, same = Math.abs(sp - 1) < 0.03;
+    q('.info').textContent = `Keeping ${(st.len / 24).toFixed(1)} s from ${(st.a / 24).toFixed(1)} s · ` + (same ? 'plays at the speed you moved' : `fitted to the ${+(CLIP / 24).toFixed(1)} s clip, so it plays ${sp < 1 ? (1 / sp).toFixed(1) + 'x slower' : sp.toFixed(1) + 'x faster'} than you moved`);
     q('.takes').innerHTML = st.takes.length > 1 ? st.takes.map((t, i) => `<button class="ct-chip${i === st.cur ? ' on' : ''}" data-t="${i}">${i + 1}</button>`).join('') : '';
     const c = trace, dpr = devicePixelRatio || 1; c.width = Math.max(1, W * dpr); c.height = strip.clientHeight * dpr; const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
     const sm = T().sm, ch = [0, 1, 2].map(j => sm.map(s => s.p[j])), aim = sm.map(s => Math.atan2(s.q[0] - s.p[0], s.q[2] - s.p[2]));
@@ -212,7 +216,7 @@ function desktopMode() {
   const controls = document.getElementById('controls'); if (!controls) return;
   const flyB = $('button'); flyB.className = 'ct-btn'; flyB.textContent = 'Fly cam'; flyB.title = 'Move the camera by hand and record a take into this shot (needs ?edit)';
   const phB = $('button'); phB.className = 'ct-btn'; phB.textContent = 'Phone cam'; phB.title = 'Use your phone as the camera (gyro and thumb sticks)';
-  controls.insertBefore(phB, document.getElementById('tc')); controls.insertBefore(flyB, phB);
+  (document.getElementById('acts') || controls).prepend(flyB, phB);
   const bar = $('div'); bar.className = 'ct-bar'; controls.after(bar);
   bar.innerHTML = `<span id="ctHelp"></span><span style="margin-left:auto"></span><select class="ct-btn" id="ctTrack" title="Soft tracking: keeps what you pick in or near the centre"></select><button class="ct-btn" id="ctSet">Settings</button>
     <button class="ct-btn" id="ctRec">Record (R)</button><button class="ct-btn" id="ctUndo" style="display:none">Undo take</button>`;
@@ -221,13 +225,14 @@ function desktopMode() {
   const trSel = bar.querySelector('#ctTrack'); let picking = false;
   const fillTrack = () => { const list = trackables().map(o => o.name); trSel.innerHTML = `<option value="">Track: off</option>${list.map(n => `<option${track.on && track.name === n ? ' selected' : ''}>${n}</option>`).join('')}` +
       `${track.on && !list.includes(track.name) ? `<option selected>${track.name}</option>` : ''}<option value="__pick">Pick on the frame...</option>`; };
-  trSel.onfocus = trSel.onmousedown = fillTrack;
+  trSel.onfocus = trSel.onmousedown = fillTrack; fillTrack();
   trSel.onchange = () => { const v = trSel.value; if (v === '__pick') { picking = true; say('<b>Click what to track</b> on the frame.'); return; }
     if (!v) { setTrack(null); return; } if (track.on && track.name === v) return; setTrack(trackables().find(o => o.name === v), null, v); };
   const revBox = $('div'); setBox.after(revBox);
   const help = bar.querySelector('#ctHelp'), recB = bar.querySelector('#ctRec'), undoB = bar.querySelector('#ctUndo');
   bar.querySelector('#ctSet').onclick = () => { setBox.style.display = setBox.style.display === 'none' ? 'block' : 'none'; };
-  const needEdit = () => { if (EDIT) return false; if (confirm('Recording a take writes keyframes in the camera editor. Open the editor (?edit) now?')) location.search = '?edit'; return true; };
+  // takes are written as keyframes in the camera editor: when it is closed, the button opens it and carries on by itself
+  const needEdit = go => { if (EDIT) return false; location.search = '?edit&go=' + go; return true; };
   const activeId = () => (window.__th ? window.__th.active : window.__shotAt(0).id);
   let mode = null, lastSaved = null;   // mode: 'fly' | 'phone'
   const say = t => { help.innerHTML = t; };
@@ -236,16 +241,17 @@ function desktopMode() {
     if (m === 'fly') { setShot(activeId()); live.id = rig.id; clock.t0 = performance.now(); say(FLY_HELP); }
     recB.style.display = m === 'fly' ? '' : 'none'; };
   const leave = () => { mode = null; live.id = null; clock.rec = null; recB.textContent = 'Record (R)'; if (review.open) review.close(); bar.classList.toggle('show', !!lastSaved);
-    flyB.classList.remove('on'); phB.classList.remove('on'); overlay(0, ''); if (window.__th) window.__thSync(SH.find(s => s.id === (lastSaved || activeId())).f[0]); };
+    flyB.classList.remove('on'); phB.classList.remove('on'); overlay(0, ''); prog(null); if (window.__th) window.__thSync(SH.find(s => s.id === (lastSaved || activeId())).f[0]); };
   const saveTake = (id, frames) => { try { window.__thTake(id, frames); lastSaved = id; undoB.style.display = ''; bar.classList.add('show');
       say(`<b>Take saved to shot ${id}.</b> It is now that shot's camera keyframes (refine them in the timeline). Undo take brings the old move back.`); return true; }
     catch (e) { console.error(e); say('Could not write the take: ' + e.message); return false; } };
   const review = makeReview(revBox, { send: (id, fr) => { review.close(); const ok = saveTake(id, fr); if (mode === 'fly') { const msg = help.innerHTML; leave(); say(msg); } },
     retake: () => { if (mode === 'fly') { setShot(rig.id); startRec(); recB.textContent = 'Stop (R)'; } } });
-  flyB.onclick = () => { if (needEdit()) return; mode === 'fly' ? leave() : enter('fly'); };
+  flyB.onclick = () => { if (needEdit('fly')) return; mode === 'fly' ? leave() : enter('fly'); };
   const toggleRec = () => { if (mode !== 'fly') return; const r = clock.rec;
     if (!r) { if (review.open) review.close(); startRec(); recB.textContent = 'Stop (R)'; return; }
-    clock.rec = null; recB.textContent = 'Record (R)'; if (r.phase === 'rec' && r.sm.length > 12) { review.add(r.sm, rig.id); say('Pick the part to keep: drag the red window, drag its ends to change the length, then Send to shot.'); } };
+    clock.rec = null; recB.textContent = 'Record (R)'; if (r.phase === 'rec' && r.sm.length > 12) { review.add(r.sm, rig.id); say('Pick the part to keep: drag the red window, drag its ends to change the length, then Send to shot.'); revBox.scrollIntoView({ block: 'nearest' }); }
+    else say('That take was too short, nothing kept. ' + FLY_HELP); };
   recB.onclick = toggleRec;
   undoB.onclick = () => { if (lastSaved && window.__thUndoTake(lastSaved)) { say(`Take on shot ${lastSaved} undone: the old move is back.`); undoB.style.display = 'none'; lastSaved = null; } };
 
@@ -277,7 +283,7 @@ function desktopMode() {
         stepRig(dt, wish, keys.has('Shift') ? 3 : keys.has('Alt') ? 0.25 : 1);
         const c = pose(); showPose(c); live.id = rig.id; const t = runClock(now, c);
         if (t.done) toggleRec();
-        window.__clipFrame(rig.id, t.n, false); overlay(t.k || 0, `FLY · shot ${rig.id} · ${Math.round(rig.lens)} mm`); } }
+        window.__clipFrame(rig.id, t.n, false); overlay(t.k || 0, `FLY · shot ${rig.id} · ${Math.round(rig.lens)} mm`, t.n); } }
     requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
 
@@ -290,7 +296,7 @@ function desktopMode() {
   const mState = modal.querySelector('#ctState'); modal.querySelector('#ctClose').onclick = () => { modal.style.display = 'none'; };
   let peer = null, conn = null, seen = 0;
   const phoneUrl = code => (location.protocol === 'https:' ? location.href.split(/[?#]/)[0] : (P.phoneUrl || location.href.split(/[?#]/)[0])) + '?phone=' + code;
-  phB.onclick = async () => { if (needEdit()) return; modal.style.display = 'flex'; if (peer) return; await load('vendor/camtake/peerjs.min.js'); await load('vendor/camtake/qrcode.js'); link(); };
+  phB.onclick = async () => { if (needEdit('phone')) return; modal.style.display = 'flex'; if (peer) return; await load('vendor/camtake/peerjs.min.js'); await load('vendor/camtake/qrcode.js'); link(); };
   const link = () => {
     let code = localStorage.getItem(KEY + '-phonecode'); if (!code) { code = Math.random().toString(36).slice(2, 8); localStorage.setItem(KEY + '-phonecode', code); }
     peer = new window.peerjs.Peer('ais-' + KEY + '-' + code);
@@ -309,11 +315,14 @@ function desktopMode() {
   // once a phone has been linked, the editor listens for it on every load, so the phone links by itself (no QR again)
   if (EDIT && localStorage.getItem(KEY + '-phone-paired')) (async () => { await load('vendor/camtake/peerjs.min.js'); await load('vendor/camtake/qrcode.js'); if (!peer) link(); })();
   const send = m => { if (conn && conn.open) conn.send(m); };
+  // the phone's state, always visible next to the title
+  const chip = document.getElementById('phchip'); setInterval(() => { if (!chip) return; const on = !!(conn && conn.open); chip.style.display = on ? '' : 'none'; chip.className = 'chip ok'; chip.innerHTML = '<span class="dot"></span>Phone linked'; }, 700);
+  if (EDIT && qs.get('go')) { const go = qs.get('go'); history.replaceState(null, '', location.pathname + '?edit'); wait(() => window.__thTake).then(() => setTimeout(() => (go === 'phone' ? phB : flyB).click(), 300)); }
   function onPhone(m) {
     if (!m || !m.t) return;
     if (m.t === 'shot') { if (mode !== 'phone') enter('phone'); live.id = null; if (window.__th) window.__thSync(SH.find(s => s.id === m.id).f[0]); send({ t: 'start', id: m.id, c: startPose(m.id), durs: JSON.parse(localStorage.getItem(KEY + '-durations') || '{}') }); }
     if (m.t === 'pose') { if (mode !== 'phone') enter('phone'); seen = performance.now(); showPose(m.c); live.id = m.id; window.__clipFrame(m.id, Math.max(0, Math.min(CLIP - 1, m.n)), false);
-      badge.style.display = ''; badge.classList.toggle('rec', !!m.rec); badge.textContent = m.rec ? `REC  ${((m.k || 0) / 24).toFixed(1)} s` : m.review ? `PHONE · picking the part to keep · shot ${m.id}` : `PHONE · shot ${m.id} · ${Math.round(m.c.lens)} mm`; }
+      prog(m.review ? null : m.n, !!m.rec); badge.style.display = ''; badge.classList.toggle('rec', !!m.rec); badge.textContent = m.rec ? `REC  ${((m.k || 0) / 24).toFixed(1)} s` : m.review ? `PHONE · picking the part to keep · shot ${m.id}` : `PHONE · shot ${m.id} · ${Math.round(m.c.lens)} mm`; }
     if (m.t === 'take') { live.id = null; const ok = saveTake(m.id, m.frames); send({ t: 'saved', id: m.id, ok }); if (window.__th) window.__thSync(SH.find(s => s.id === m.id).f[0]); }
     if (m.t === 'act') { const ok = !!window.__actReceive; (ok ? window.__actReceive(m.id, m.name, m.ext, m.buf, m.off) : Promise.reject())
         .then(where => { send({ t: 'actsaved', ok: true, id: m.id, where }); say(`<b>Acting take for shot ${m.id} received from the phone</b>: ${where}.`); })
@@ -382,12 +391,13 @@ function phoneMode() {
   `; document.head.appendChild(st);
   const top = $('div'); top.className = 'ph ph-top'; top.style.cssText = 'left:0;right:0;top:0;padding:10px;padding-top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center;background:linear-gradient(#000a,#0000)';
   top.innerHTML = `<button id="phHome" aria-label="Home">⌂</button><button id="phPrev">&lsaquo;</button><b id="phShot" style="font-size:16px">#1</b><button id="phNext">&rsaquo;</button>
-    <span id="phLink" style="margin-left:auto;font-size:12px;opacity:.8">linking...</span><button id="phTrack" aria-label="Tracking">◎</button><button id="phOri" aria-label="Landscape or portrait" title="Hold the phone sideways or upright">⟳</button><button id="phGear" aria-label="Settings">⚙</button><button id="phReset" title="Back to the shot's start camera">Reset</button>`;
+    <span id="phLink" style="margin-left:auto;font-size:12px;opacity:.8">linking...</span><button id="phTrack" aria-label="Tracking">◎ Track</button><button id="phOri" aria-label="Landscape or portrait" title="Hold the phone sideways or upright">⟳</button><button id="phGear" aria-label="Settings">⚙</button>`;
+  if (SH.length < 2) { top.querySelector('#phPrev').style.display = top.querySelector('#phNext').style.display = 'none'; }
   const bot = $('div'); bot.className = 'ph ph-bot'; bot.style.cssText = 'left:0;right:0;bottom:0;padding:10px 14px;padding-bottom:max(14px,env(safe-area-inset-bottom));background:linear-gradient(#0000,#000b);pointer-events:none';
   bot.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;pointer-events:auto"><span>Lens</span><input id="phLens" type="range" min="0" max="1" step="0.001" style="flex:1">
       <b id="phMm" style="width:52px;text-align:right">50 mm</b></div>
     <div style="display:flex;align-items:center;justify-content:center;gap:16px"><button id="phAim" style="pointer-events:auto">Re-centre</button>
-      <button class="ph-rec" id="phRec" aria-label="Record" style="pointer-events:auto"></button><span style="width:92px"></span></div>
+      <button class="ph-rec" id="phRec" aria-label="Record" style="pointer-events:auto"></button><button id="phReset" title="Back to the shot's start camera" style="pointer-events:auto">Restart</button></div>
     <div id="phMsg" style="text-align:center;margin-top:8px;font-size:12px;opacity:.85;min-height:16px"></div>`;
   const zL = $('div'); zL.className = 'ph-zone'; zL.style.cssText = 'left:0;width:50%'; zL.innerHTML = '<div class="hint">move</div>';
   const zR = $('div'); zR.className = 'ph-zone'; zR.style.cssText = 'right:0;width:50%'; zR.innerHTML = '<div class="hint">up / down · turn</div>';
@@ -397,7 +407,7 @@ function phoneMode() {
   // camera is the phone cam. The link to the computer is made once (QR on the computer) and remembered; after that it links by itself.
   const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent);
-  start.innerHTML = `<div class="hm-in"><div class="hm-t">${(P.title || 'Previz')}</div><div class="hm-s">${SH.length} shots · ${((SH.at(-1).f[1] - SH[0].f[0]) / 24).toFixed(1)} s</div>
+  start.innerHTML = `<div class="hm-in"><div class="hm-t">${(P.title || 'Previz')}</div><div class="hm-s">${SH.length} shot${SH.length > 1 ? 's' : ''} · ${((SH.at(-1).f[1] - SH[0].f[0]) / 24).toFixed(1)} s</div>
     <button class="hm-b go" id="phAct"><span>🎬</span><b>Act a shot</b><small>Record yourself with the front or back camera, in time with the board</small></button>
     <button class="hm-b" id="phGo"><span>🎥</span><b>Move the camera</b><small>Use the phone as the camera for a shot's move</small></button>
     <button class="hm-b" id="phPost"><span>🎞️</span><b>Post cam on a clip</b><small>Handheld and zooms over a finished clip, for the edit</small></button>
@@ -506,7 +516,7 @@ function phoneMode() {
     retake: () => { useStart(rig.id, lastStart); startRec(); g('phRec').classList.add('on'); }, closed: () => { bot.style.display = ''; } });
   stick(zL, (x, y) => { mx = x; my = y; }); stick(zR, (x, y) => { rx = x; ry = y; });
   const openShot = i => { idx = (i + ids.length) % ids.length; const id = ids[idx]; g('phShot').textContent = '#' + id; clock.rec = null; g('phRec').classList.remove('on'); if (review.open) review.close();
-    lastStart = null; if (conn && conn.open) send({ t: 'shot', id }); else useStart(id, null); };
+    lastStart = null; useStart(id, null); if (conn && conn.open) send({ t: 'shot', id }); };   // start from this page's copy at once; the computer's camera replaces it when it answers
   g('phHome').onclick = () => { clock.rec = null; g('phRec').classList.remove('on'); home(); };
   g('phPrev').onclick = () => openShot(idx - 1); g('phNext').onclick = () => openShot(idx + 1);
   g('phReset').onclick = () => openShot(idx); g('phAim').onclick = () => { recentre(); msg('Re-centred: hold the phone where it is comfortable.'); };
@@ -558,7 +568,7 @@ function phoneMode() {
       stepRig(dt, { x: mx, y: -ry, z: -my }); c = pose(); g('phMm').textContent = Math.round(rig.lens) + ' mm';
       const t = runClock(now, c); n = t.n; k = t.k || 0; if (t.done) stopRec(); }
     showPose(c); live.id = rig.id;
-    window.__clipFrame(rig.id, n, false); overlay(k, '');
+    window.__clipFrame(rig.id, n, false); overlay(k, '', review.open ? null : n);
     if (now - sent > 33) { sent = now; send({ t: 'pose', id: rig.id, n, k, c: { p: R6(c.p), q: R6(c.q), lens: +c.lens.toFixed(2) }, rec: !!(clock.rec && clock.rec.phase === 'rec'), review: review.open }); }
     requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
