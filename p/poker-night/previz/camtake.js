@@ -400,6 +400,7 @@ function phoneMode() {
   start.innerHTML = `<div class="hm-in"><div class="hm-t">${(P.title || 'Previz')}</div><div class="hm-s">${SH.length} shots · ${((SH.at(-1).f[1] - SH[0].f[0]) / 24).toFixed(1)} s</div>
     <button class="hm-b go" id="phAct"><span>🎬</span><b>Act a shot</b><small>Record yourself with the front or back camera, in time with the board</small></button>
     <button class="hm-b" id="phGo"><span>🎥</span><b>Move the camera</b><small>Use the phone as the camera for a shot's move</small></button>
+    <a class="hm-b" href="postcam.html" style="text-decoration:none"><span>🎞️</span><b>Post cam on a clip</b><small>Handheld and zooms over a finished clip, for the edit</small></a>
     <div class="hm-link" id="phLinkBox"></div>
     ${standalone ? '' : `<div class="hm-tip">${ios ? 'Full screen: tap <b>Share</b> then <b>Add to Home Screen</b>, and open the board from there.' : 'Tip: add this page to your Home Screen to open it full screen.'}</div>`}
     <div id="phWhy" class="hm-tip"></div></div>`;
