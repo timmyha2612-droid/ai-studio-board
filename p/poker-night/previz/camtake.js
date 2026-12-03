@@ -219,7 +219,7 @@ function desktopMode() {
   (document.getElementById('acts') || controls).prepend(flyB, phB);
   const bar = $('div'); bar.className = 'ct-bar'; controls.after(bar);
   bar.innerHTML = `<span id="ctHelp"></span><span style="margin-left:auto"></span><select class="ct-btn" id="ctTrack" title="Soft tracking: keeps what you pick in or near the centre"></select><button class="ct-btn" id="ctSet">Settings</button>
-    <button class="ct-btn" id="ctRec">Record (R)</button><button class="ct-btn" id="ctUndo" style="display:none">Undo take</button>`;
+    <button class="ct-btn" id="ctRec">Record</button><button class="ct-btn" id="ctUndo" style="display:none">Undo take</button><button class="ct-btn" id="ctExit" title="Leave Fly cam (Esc)">Done</button>`;
   const setBox = $('div', 'display:none;width:var(--cw);background:#1b1b1d;border:1px solid #3a3a3f;border-radius:8px;padding:10px;color:#e8e6e3'); bar.after(setBox);
   wireSettings(setBox, SET_ROWS.filter(r => !['turn', 'stick'].includes(r[0])));
   const trSel = bar.querySelector('#ctTrack'); let picking = false;
@@ -229,28 +229,28 @@ function desktopMode() {
   trSel.onchange = () => { const v = trSel.value; if (v === '__pick') { picking = true; say('<b>Click what to track</b> on the frame.'); return; }
     if (!v) { setTrack(null); return; } if (track.on && track.name === v) return; setTrack(trackables().find(o => o.name === v), null, v); };
   const revBox = $('div'); setBox.after(revBox);
-  const help = bar.querySelector('#ctHelp'), recB = bar.querySelector('#ctRec'), undoB = bar.querySelector('#ctUndo');
+  const help = bar.querySelector('#ctHelp'), recB = bar.querySelector('#ctRec'), undoB = bar.querySelector('#ctUndo'), exitB = bar.querySelector('#ctExit'); exitB.style.display = 'none'; exitB.onclick = () => leave();
   bar.querySelector('#ctSet').onclick = () => { setBox.style.display = setBox.style.display === 'none' ? 'block' : 'none'; };
   // takes are written as keyframes in the camera editor: when it is closed, the button opens it and carries on by itself
   const needEdit = go => { if (EDIT) return false; location.search = '?edit&go=' + go; return true; };
   const activeId = () => (window.__th ? window.__th.active : window.__shotAt(0).id);
   let mode = null, lastSaved = null;   // mode: 'fly' | 'phone'
   const say = t => { help.innerHTML = t; };
-  const FLY_HELP = '<b>Fly cam</b> · drag on the frame to look · W A S D move · Q / E down, up · scroll: lens · Shift fast, Alt slow · R start / stop · Esc leave';
-  const enter = m => { window.__stopPlay(); mode = m; bar.classList.add('show'); flyB.classList.toggle('on', m === 'fly'); phB.classList.toggle('on', m === 'phone');
+  const FLY_HELP = 'Drag on the frame to look · <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move · <kbd>Q</kbd> <kbd>E</kbd> down, up · scroll for the lens · <kbd>Shift</kbd> fast, <kbd>Alt</kbd> slow · <kbd>R</kbd> record · <kbd>Esc</kbd> done';
+  const enter = m => { window.__stopPlay(); mode = m; bar.classList.add('show'); document.body.classList.toggle('flying', m === 'fly'); exitB.style.display = m === 'fly' ? '' : 'none'; flyB.classList.toggle('on', m === 'fly'); phB.classList.toggle('on', m === 'phone');
     if (m === 'fly') { setShot(activeId()); live.id = rig.id; clock.t0 = performance.now(); say(FLY_HELP); }
     recB.style.display = m === 'fly' ? '' : 'none'; };
-  const leave = () => { mode = null; live.id = null; clock.rec = null; recB.textContent = 'Record (R)'; if (review.open) review.close(); bar.classList.toggle('show', !!lastSaved);
+  const leave = () => { mode = null; document.body.classList.remove('flying'); exitB.style.display = 'none'; live.id = null; clock.rec = null; recB.textContent = 'Record'; if (review.open) review.close(); bar.classList.toggle('show', !!lastSaved);
     flyB.classList.remove('on'); phB.classList.remove('on'); overlay(0, ''); prog(null); if (window.__th) window.__thSync(SH.find(s => s.id === (lastSaved || activeId())).f[0]); };
   const saveTake = (id, frames) => { try { window.__thTake(id, frames); lastSaved = id; undoB.style.display = ''; bar.classList.add('show');
       say(`<b>Take saved to shot ${id}.</b> It is now that shot's camera keyframes (refine them in the timeline). Undo take brings the old move back.`); return true; }
     catch (e) { console.error(e); say('Could not write the take: ' + e.message); return false; } };
   const review = makeReview(revBox, { send: (id, fr) => { review.close(); const ok = saveTake(id, fr); if (mode === 'fly') { const msg = help.innerHTML; leave(); say(msg); } },
-    retake: () => { if (mode === 'fly') { setShot(rig.id); startRec(); recB.textContent = 'Stop (R)'; } } });
+    retake: () => { if (mode === 'fly') { setShot(rig.id); startRec(); recB.textContent = 'Stop'; } } });
   flyB.onclick = () => { if (needEdit('fly')) return; mode === 'fly' ? leave() : enter('fly'); };
   const toggleRec = () => { if (mode !== 'fly') return; const r = clock.rec;
-    if (!r) { if (review.open) review.close(); startRec(); recB.textContent = 'Stop (R)'; return; }
-    clock.rec = null; recB.textContent = 'Record (R)'; if (r.phase === 'rec' && r.sm.length > 12) { review.add(r.sm, rig.id); say('Pick the part to keep: drag the red window, drag its ends to change the length, then Send to shot.'); revBox.scrollIntoView({ block: 'nearest' }); }
+    if (!r) { if (review.open) review.close(); startRec(); recB.textContent = 'Stop'; return; }
+    clock.rec = null; recB.textContent = 'Record'; if (r.phase === 'rec' && r.sm.length > 12) { review.add(r.sm, rig.id); say('Drag the yellow box to choose the part to keep, then <kbd>Enter</kbd> or Send to shot. <kbd>R</kbd> records again.'); revBox.scrollIntoView({ block: 'nearest' }); }
     else say('That take was too short, nothing kept. ' + FLY_HELP); };
   recB.onclick = toggleRec;
   undoB.onclick = () => { if (lastSaved && window.__thUndoTake(lastSaved)) { say(`Take on shot ${lastSaved} undone: the old move is back.`); undoB.style.display = 'none'; lastSaved = null; } };
@@ -260,7 +260,8 @@ function desktopMode() {
   addEventListener('keydown', e => { if (mode !== 'fly') return; const t = e.composedPath()[0]; if (t && /INPUT|SELECT|TEXTAREA/.test(t.tagName)) return;
     const k = e.key.toLowerCase(); if ('wasdqe'.includes(k) && k.length === 1) { keys.add(k); e.preventDefault(); e.stopPropagation(); }
     if (e.key === 'Shift' || e.key === 'Alt') keys.add(e.key); if (k === 'r' && !e.repeat) { toggleRec(); e.preventDefault(); e.stopPropagation(); }
-    if (e.key === 'Escape') { if (clock.rec) { clock.rec = null; recB.textContent = 'Record (R)'; } else if (review.open) review.close(); else leave(); } }, true);
+    if (e.key === 'Enter' && review.open) { revBox.querySelector('.send').click(); e.preventDefault(); e.stopPropagation(); return; }   // Enter sends the take
+    if (e.key === 'Escape') { if (clock.rec) { clock.rec = null; recB.textContent = 'Record'; } else if (review.open) review.close(); else leave(); } }, true);
   addEventListener('keyup', e => { keys.delete(e.key.toLowerCase()); keys.delete(e.key); }, true);
   addEventListener('blur', () => keys.clear());
   canvas.addEventListener('pointerdown', e => { if (picking) { picking = false; if (pickAt(e.clientX, e.clientY)) { fillTrack(); say(`Tracking <b>${track.name}</b>. Pull and free zone are in Settings.`); } else say('Nothing there to track.'); e.preventDefault(); return; }
@@ -527,7 +528,7 @@ function phoneMode() {
   const stopRec = () => { const r = clock.rec; clock.rec = null; g('phRec').classList.remove('on');
     if (!r || r.phase !== 'rec' || r.sm.length < 12) { msg('Too short, nothing kept.'); return; }
     bot.style.display = 'none'; setBox.style.display = 'none'; review.add(r.sm, rig.id); msg(''); };
-  g('phRec').onclick = () => { if (clock.rec) return stopRec();
+  g('phRec').onclick = () => { if (navigator.vibrate) navigator.vibrate(15); if (clock.rec) return stopRec();
     msg(conn && conn.open ? '' : 'Not linked yet: you can record, but sending needs Phone cam open on the computer.'); startRec(); g('phRec').classList.add('on'); };
   const linkUp = async () => { await load('vendor/camtake/peerjs.min.js'); const peer = new window.peerjs.Peer(); peerNow = peer;
     let retryT = null; const tryAgain = () => { if (retryT || peerNow !== peer) return; retryT = setTimeout(() => { retryT = null; if (conn || peerNow !== peer) return; try { if (peer.disconnected) peer.reconnect(); } catch (e) {} connectTo(); }, 3000); };

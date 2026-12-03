@@ -8,89 +8,150 @@
 <meta name="theme-color" content="#000000"><link rel="manifest" href="manifest.webmanifest">
 <title>Previz</title>
 <style>
-  :root { --bg:#111; --panel:#1b1b1d; --ink:#e8e6e3; --dim:#8b8a88; --acc:#d84b3c; }
+  /* Redesign (Tim, 4 Dec 2026: "still a bit clunky"): one look for every screen. Red means record, yellow means the part you keep,
+     white is the main button. Less on screen: details fold away, the camera editor shows only its timeline. */
+  :root { --bg:#0c0c0e; --panel:#141416; --raised:#1d1d21; --line:#2b2b31; --ink:#f2f0ed; --dim:#9a9894; --acc:#ff453a; --sel:#ffd60a; --ok:#34c759; --r:10px; }
   * { box-sizing: border-box; }
-  /* v28 (Tim, 2 Dec 2026: "make the layout like figma auto layout and grid"): the page is a grid of named regions.
-     stage | divider | side (title, shot card, note, scrolling shot list), and in ?edit mode a divider and the keyframe cell under side.
-     Drag the dividers to resize; sizes are remembered (localStorage "<key>-layout"); double-click a divider to reset it. */
-  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system, system-ui, sans-serif; height:100vh; overflow:hidden;
-    display:grid; grid-template-columns: var(--stage-w, 440px) 6px minmax(320px, 1fr); grid-template-rows: minmax(0, 1fr);
+  /* the page is a grid: stage | divider | side, and in edit mode a divider and the keyframe cell under side. Drag the dividers to
+     resize; sizes are remembered (localStorage "<key>-layout"); double-click a divider to reset it. */
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system, system-ui, sans-serif; height:100vh; overflow:hidden; -webkit-font-smoothing:antialiased;
+    display:grid; grid-template-columns: var(--stage-w, 460px) 6px minmax(320px, 1fr); grid-template-rows: minmax(0, 1fr);
     grid-template-areas: "stage vsplit side"; }
-  body.editing { grid-template-columns: var(--stage-w, 440px) 6px minmax(800px, 1fr);   /* Theatre's keyframe panel is at least 800 px wide */
-    grid-template-rows: minmax(0, 1fr) 6px var(--keys-h, 40vh); grid-template-areas: "stage vsplit side" "stage vsplit hsplit" "stage vsplit keys"; }
-  #stage { grid-area:stage; min-width:0; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:safe center; padding:16px; gap:10px; overflow-y:auto;
-    --cw: min(100%, calc((100vh - 196px) * 0.5625)); }   /* room for the bar and two rows of buttons; take tools below scroll into view */
+  body.editing { grid-template-columns: var(--stage-w, 460px) 6px minmax(800px, 1fr);   /* Theatre's keyframe panel is at least 800 px wide */
+    grid-template-rows: minmax(0, 1fr) 6px var(--keys-h, 42vh); grid-template-areas: "stage vsplit side" "stage vsplit hsplit" "stage vsplit keys"; }
+  #stage { grid-area:stage; min-width:0; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:safe center; padding:18px; gap:12px; overflow-y:auto;
+    --cw: min(100%, calc((100vh - 206px) * 0.5625)); }   /* the 9:16 frame fills the column, with room for the transport and the take buttons */
   #stage > * { flex:none; }
-  body.editing .head, body.editing #psub, body.editing #info { margin-right:292px; }   /* Theatre's own panel sits in the top right corner */   /* the 9:16 frame fills the column, limited by the window height */
-  canvas { width:var(--cw); height:auto; aspect-ratio:9 / 16; border-radius:6px; background:#000; display:block; }
-  #side { grid-area:side; min-width:0; min-height:0; background:var(--panel); padding:18px 20px 0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; }
-  #side > * { flex:none; }
-  #side > #list { flex:none; padding-bottom:14px; }   /* the whole panel scrolls as one, so the title and status never get pushed out */
-  details.fx summary { cursor:pointer; color:#bdbbb8; font-size:12px; margin-top:8px; width:max-content; }
-  .split { position:relative; z-index:3; background:#161618; transition:background .12s; touch-action:none; }
-  .split::after { content:''; position:absolute; inset:0; margin:auto; border-radius:2px; background:#3a3a3f; }
+  canvas { width:var(--cw); height:auto; aspect-ratio:9 / 16; border-radius:14px; background:#000; display:block; }
+  #side { grid-area:side; min-width:0; min-height:0; background:var(--panel); padding:22px 24px 0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; }
+  #side > * { flex:none; max-width:760px; }
+  .split { position:relative; z-index:3; background:var(--bg); transition:background .12s; touch-action:none; }
+  .split::after { content:''; position:absolute; inset:0; margin:auto; border-radius:2px; background:var(--line); }
   #vsplit { grid-area:vsplit; cursor:col-resize; } #vsplit::after { width:2px; height:36px; }
   #hsplit { grid-area:hsplit; cursor:row-resize; display:none; } #hsplit::after { width:36px; height:2px; }
-  .split:hover, .split.drag { background:var(--acc); } .split:hover::after, .split.drag::after { background:#fff; }
+  .split:hover, .split.drag { background:#3a3a42; } .split:hover::after, .split.drag::after { background:#fff; }
   #keys { grid-area:keys; display:none; background:#161618; }   /* Theatre's keyframe panel is laid over this cell */
   body.editing #hsplit, body.editing #keys { display:block; }
   body.resizing, body.resizing * { user-select:none !important; }
-  h1 { font-size:17px; margin:0; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .head { display:flex; gap:8px; align-items:center; margin-bottom:4px; }
-  .sub { color:var(--dim); font-size:12px; margin-bottom:12px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; cursor:pointer; }
-  .sub.open { display:block; }
-  .chip { flex:none; font-size:12px; padding:3px 10px; border-radius:12px; background:#26262a; color:#cfcdca; border:1px solid #33333a; white-space:nowrap; }
-  button.chip { cursor:pointer; } button.chip:hover { background:#303036; } button.chip.on { background:var(--ink); color:#111; border-color:var(--ink); }
-  .chip .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:#8b8a88; vertical-align:baseline; }
-  .chip.ok .dot { background:#6fdc8c; } .chip.warn .dot { background:#ffcf6b; }
-  details.help { color:var(--dim); font-size:12px; margin:10px 0 0; } details.help summary { cursor:pointer; color:#bdbbb8; width:max-content; }
-  details.help kbd { background:#2b2b2f; border:1px solid #3a3a3f; border-radius:3px; padding:0 5px; font:11px ui-monospace, monospace; color:#e8e6e3; }
-  details.help table { border-spacing:0 3px; margin-top:6px; } details.help td:first-child { padding-right:12px; white-space:nowrap; }
-  .shot { border-left:3px solid var(--acc); padding:8px 10px; background:#232326; border-radius:4px; margin-bottom:12px; }
-  .shot b { font-size:15px; } .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
-  .shot .st { display:flex; gap:8px; align-items:center; } .shot .what { margin-top:4px; }
-  .facts { display:grid; grid-template-columns:max-content 1fr; gap:3px 12px; margin:10px 0 2px; font-size:12px; } .facts dt { color:var(--dim); } .facts dd { margin:0; color:#cfcdca; }
-  #tc b { color:var(--ink); font-weight:600; } #tc span { opacity:.7; }
-  #bar { touch-action:none; }
-  #acts button small { display:block; color:var(--dim); font-size:11px; font-weight:400; margin-top:1px; } #acts button.on small { color:#ffe1de; }
-  .ct-bar #ctRec { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
-  .tag { background:#2e2e33; border-radius:3px; padding:1px 6px; font-size:12px; color:#cfcdca; }
-  .scene { color:var(--dim); font-size:12px; margin-top:8px; }
-  #controls { display:flex; flex-direction:column; gap:8px; width:min(100%, max(var(--cw), 400px)); }   /* never narrower than its four buttons */
-  .head #cloudB { position:static; height:auto; padding:3px 10px; border-radius:12px; font:inherit; font-size:12px; background:#26262a; border:1px solid #33333a; color:#cfcdca; backdrop-filter:none; flex:none; cursor:pointer; }
-  .tb { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-  button, select { font:inherit; }
-  button { background:#2b2b2f; color:var(--ink); border:1px solid #3a3a3f; border-radius:6px; padding:5px 10px; cursor:pointer; }
-  button:hover { background:#34343a; } button:disabled { opacity:.5; cursor:default; }
-  button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid #6fa8dc; outline-offset:1px; }
-  #play { min-width:74px; background:var(--ink); color:#111; border-color:var(--ink); font-weight:600; }
-  #recmode { background:#2b2b2f; color:var(--ink); border:1px solid #3a3a3f; border-radius:6px; padding:5px 6px; margin-left:auto; }
-  #acts { display:grid; grid-template-columns:repeat(4, 1fr); } #acts button { padding:7px 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  #acts button small { overflow:hidden; text-overflow:ellipsis; }
-  #tc { font-variant-numeric: tabular-nums; color:var(--dim); font-size:12px; white-space:nowrap; }
+
+  /* buttons and fields */
+  button, select, input { font:inherit; }
+  button { background:var(--raised); color:var(--ink); border:1px solid var(--line); border-radius:var(--r); padding:7px 12px; cursor:pointer; transition:background .12s, border-color .12s; }
+  button:hover { background:#26262b; border-color:#3a3a42; } button:disabled { opacity:.5; cursor:default; }
+  button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline:2px solid #7fb4ff; outline-offset:2px; }
+  select { background:var(--raised); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:5px 6px; }
+
+  /* transport: play, the film as a bar you can drag, the time */
+  #controls { display:flex; flex-direction:column; gap:14px; width:min(100%, max(var(--cw), 410px)); }
+  .tb { display:flex; gap:10px; align-items:center; }
+  #play { width:40px; height:40px; flex:none; padding:0; border-radius:50%; background:var(--ink); color:#111; border-color:var(--ink); font-size:14px; line-height:1; }
+  #play:hover { background:#fff; }
+  #prev, #next { width:32px; height:32px; padding:0; flex:none; border-radius:50%; font-size:12px; }
   body.one-shot #prev, body.one-shot #next { display:none; }
-  #bar { position:relative; height:34px; width:var(--cw); background:#1b1b1d; border-radius:4px; cursor:pointer; }
-  .blk { position:absolute; top:0; height:100%; border-right:1px solid #111; font-size:9px; color:#ddd; overflow:hidden; padding:2px; }
-  #head { position:absolute; top:-3px; width:2px; height:40px; background:#fff; }
-  .note { color:var(--dim); font-size:12px; margin-top:12px; }
-  #list { margin-top:8px; }
-  #list div { font-size:12px; padding:6px 8px; border-radius:6px; cursor:pointer; color:#bdbbb8; align-items:flex-start !important; }
-  #list div:hover { background:#222225; }
-  #list div.on { color:#fff; background:#26262a; }
-  #list div > span:last-child { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .pick { background:#2e2e33; color:#e8e6e3; border:1px solid #45454b; border-radius:3px; font-size:12px; padding:1px 4px; }
-  .pick label { color:#8b8a88; margin-right:4px; }
+  #bar { position:relative; flex:1; min-width:0; height:28px; cursor:pointer; touch-action:none; }
+  #bar::before { content:''; position:absolute; left:0; right:0; top:11px; height:6px; border-radius:3px; background:var(--raised); }
+  .blk { position:absolute; top:11px; height:6px; border-right:2px solid var(--bg); font-size:0; opacity:.9; }
+  .blk:first-of-type { border-radius:3px 0 0 3px; } .blk:last-child { border-radius:0 3px 3px 0; border-right:0; }
+  #head { position:absolute; top:6px; width:16px; height:16px; margin-left:-8px; border-radius:50%; background:#fff; box-shadow:0 1px 4px #000a; z-index:2; pointer-events:none; }
+  #tc { font-variant-numeric:tabular-nums; color:var(--dim); font-size:12px; white-space:nowrap; flex:none; min-width:92px; text-align:right; }
+  #tc b { color:var(--ink); font-weight:600; font-size:13px; } #tc span { display:none; }
+  #recmode { display:none; }   /* kept as the value holder; the three pills on the frame drive it */
+  .seg { position:absolute; right:10px; top:10px; z-index:2; display:flex; padding:3px; gap:2px; border-radius:999px; background:#000a; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); line-height:1.45; }
+  .seg button { border:0; background:none; color:#fffc; font-size:12px; padding:4px 10px; border-radius:999px; }
+  .seg button:hover { background:#fff2; } .seg button.on { background:#fff; color:#111; font-weight:600; }
+  body.phone .seg, body.flying .seg { display:none; }
+  body.flying #controls { display:none; }   /* while flying, the Fly cam tools take the place of the transport and the take buttons */
+
+  /* the three ways to record a take */
+  .cap { display:flex; align-items:center; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin-bottom:-6px; }
+  .cap #rec { margin-left:auto; text-transform:none; letter-spacing:0; font-size:12px; padding:3px 10px; border-radius:999px; color:#cfcdca; }
+  #acts { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+  #acts button { padding:10px 6px; min-width:0; text-align:center; font-weight:600; border-radius:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #acts button small { display:block; color:var(--dim); font-size:11px; font-weight:400; margin-top:2px; overflow:hidden; text-overflow:ellipsis; }
+  #acts button.on { background:var(--ink); color:#111; border-color:var(--ink); } #acts button.on small { color:#555; }
+
+  /* side panel */
+  .head { display:flex; gap:8px; align-items:center; margin-bottom:6px; flex-wrap:wrap; }
+  h1 { font-size:20px; letter-spacing:-.01em; margin:0; flex:1; min-width:140px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:16px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; cursor:pointer; }
+  .sub.open { display:block; }
+  .chip, .head #cloudB { flex:none; font:inherit; font-size:12px; height:auto; padding:4px 11px; border-radius:999px; background:var(--raised); color:#cfcdca; border:1px solid var(--line); white-space:nowrap; position:static; backdrop-filter:none; }
+  button.chip, .head #cloudB { cursor:pointer; } button.chip:hover { background:#26262b; } button.chip.on { background:var(--ink); color:#111; border-color:var(--ink); }
+  .chip .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; background:var(--dim); vertical-align:1px; }
+  .chip.ok .dot { background:var(--ok); } .chip.warn .dot { background:var(--sel); }
+  .shot { padding:14px 16px; background:var(--raised); border:1px solid var(--line); border-radius:14px; margin-bottom:12px; }
+  .shot .st { display:flex; gap:8px; align-items:center; } .shot .st b { font-size:13px; background:var(--ink); color:#111; border-radius:6px; padding:0 7px; }
+  .shot .what { margin-top:8px; font-size:14px; line-height:1.5; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; cursor:pointer; }
+  .shot .what.open { display:block; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+  .tag { background:#2a2a30; border-radius:6px; padding:1px 7px; font-size:12px; color:#cfcdca; }
+  details.fx summary, details.help summary { cursor:pointer; color:#bdbbb8; font-size:12px; width:max-content; list-style:none; }
+  details.fx summary::before, details.help summary::before { content:'+ '; color:var(--dim); } details[open].fx summary::before, details[open].help summary::before { content:'– '; }
+  details.fx summary::-webkit-details-marker, details.help summary::-webkit-details-marker { display:none; }
+  details.fx { margin-top:12px; }
+  .facts { display:grid; grid-template-columns:max-content 1fr; gap:5px 14px; margin:10px 0 2px; font-size:12.5px; } .facts dt { color:var(--dim); } .facts dd { margin:0; color:#d6d4d1; }
+  .pick { display:inline-flex; align-items:center; gap:6px; background:#26262b; color:var(--ink); border:1px solid var(--line); border-radius:8px; font-size:12px; padding:3px 4px 3px 8px; }
+  .pick label { color:var(--dim); } .pick select, .pick input { border:0; background:#1a1a1e; color:var(--ink); border-radius:6px; padding:3px 4px; font-size:12px; max-width:190px; }
+  button.pick { padding:5px 10px; cursor:pointer; }
+  .note { color:var(--dim); font-size:12px; margin-top:4px; }
+  body.one-shot #pnote:not(:has(button)) { display:none; }
+  details.help { color:var(--dim); font-size:12px; margin:14px 0 0; }
+  details.help kbd, .ct-bar kbd { background:#26262b; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:0 5px; font:11px ui-monospace, monospace; color:var(--ink); }
+  details.help table { border-spacing:0 4px; margin-top:6px; } details.help td:first-child { padding-right:14px; white-space:nowrap; }
+  #list { margin-top:12px; padding-bottom:16px; }
+  #list div { font-size:12.5px; padding:7px 8px; border-radius:8px; cursor:pointer; color:#bdbbb8; align-items:center !important; }
+  #list div:hover { background:#1c1c20; } #list div.on { color:#fff; background:var(--raised); }
+  #list div > span:last-child { display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; }
+  #list input { border-radius:6px !important; border-color:var(--line) !important; background:#1a1a1e !important; padding:3px 6px !important; }
+  body.one-shot #list div { cursor:default; background:none !important; padding-left:0; color:var(--dim); }
+  body.one-shot #list div::before { content:'Shot length'; order:-1; }
+  body.one-shot #list div > span:last-child { display:none; }
+
+  /* Fly cam and Phone cam tools under the frame (camtake.js), and the take review: same parts on the Mac and the phone */
+  html body .ct-bar { width:min(100%, max(var(--cw), 410px)); gap:8px; font-size:12px; color:var(--dim); background:var(--raised); border:1px solid var(--line); border-radius:14px; padding:10px; }
+  html body .ct-bar #ctHelp { flex:1 1 100%; line-height:1.9; order:5; }
+  body:not(.phone):has(.ct-review.show) .ct-bar { display:none; }   /* choosing the part to keep: only the review shows */
+  html body .ct-review .ct-row:last-child { margin-top:12px; } html body .ct-bar #ctHelp:empty { display:none; }
+  html body .ct-btn { background:#26262b; color:var(--ink); border:1px solid var(--line); border-radius:var(--r); padding:7px 12px; }
+  html body .ct-btn.on { background:var(--ink); border-color:var(--ink); color:#111; font-weight:600; }
+  html body .ct-bar #ctRec { order:-1; background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; padding:9px 16px; border-radius:999px; }
+  html body .ct-bar #ctRec::before { content:''; display:inline-block; width:9px; height:9px; border-radius:50%; background:#fff; margin-right:8px; }
+  html body .ct-review { width:min(100%, max(var(--cw), 410px)); background:var(--raised); border:1px solid var(--line); border-radius:14px; padding:12px; }
+  html body .ct-strip { height:52px; background:#0d0d0f; border-radius:10px; margin:10px 0; }
+  html body .ct-win { background:#ffd60a26; border:3px solid var(--sel); border-radius:10px; box-sizing:border-box; }
+  html body .ct-win .h { background:var(--sel); width:20px; top:-3px; bottom:-3px; } html body .ct-win .h.l { left:-3px; border-radius:10px 0 0 10px; } html body .ct-win .h.r { right:-3px; border-radius:0 10px 10px 0; }
+  html body .ct-win .h::after { background:#0008; left:8px; width:3px; }
+  html body .ct-chip { padding:4px 11px; border-radius:999px; background:#26262b; border:1px solid var(--line); }
+  html body .ct-chip.on { background:var(--ink); color:#111; }
+  html body .ct-review .send { background:var(--sel); border-color:var(--sel); color:#111; font-weight:700; padding:9px 18px; }
+  html body .ct-badge { left:10px; top:10px; padding:4px 10px; border-radius:999px; font:600 12px system-ui; background:#000a; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  html body .ct-badge.rec { background:var(--acc); }
+  html body.phone .ph button { border-radius:999px; background:#000000a6; border:1px solid #ffffff2e; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); }
+  html body.phone .ph-rec { width:84px; height:84px; background:var(--acc) !important; }
+  html body.phone #phLens { accent-color:#fff; height:34px; }
+  html body.phone .ph-sheet .ct-review, html body.phone .ph-sheet .ph-set { background:#1d1d21f5; border:1px solid var(--line); border-radius:18px; padding:14px; }
+  html body.phone .ph-sheet .ct-btn, html body.phone .ph-sheet .ct-chip { min-height:44px; padding:0 14px; font-size:15px; }
+  html body.phone .ph-sheet .ct-strip { height:64px; } html body.phone .ph-sheet .ct-win .h { width:28px; }
+  html body #phStart .hm-b { border-radius:18px; background:var(--raised); border:1px solid var(--line); } html body #phStart .hm-b.go { background:var(--acc); border-color:var(--acc); }
+  html body #phStart .hm-link { border-radius:18px; background:var(--panel); border:1px solid var(--line); }
+  /* acting room: with a single shot there is nothing to pick, so the list goes and the brief stays short */
+  html body.one-shot .act-side .shots2 { display:none; } html body.one-shot .act-side { justify-content:center; }
+  html body .act-side .act-brief .what { display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; } html body .act-side .act-brief.open .what { display:block; }
+  html body .act-side .act-brief small { display:none; } html body .act-side .act-brief.open small { display:block; } html body .act-side .act-brief { cursor:pointer; }
+  html body .act-b.go { background:var(--sel); }
+  html body .ct-card { background:var(--raised); border:1px solid var(--line); border-radius:18px; padding:22px; width:360px; }
 </style>
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.180.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/" } }</script>
 </head>
 <body>
 <div id="stage">
   <canvas id="c" width="540" height="960"></canvas>
-  <div id="bar"><div id="head"></div></div>
   <div id="controls">
-    <div class="tb"><button id="prev" title="Previous shot (Shift + left arrow)" aria-label="Previous shot">&#9198;</button><button id="play" title="Play or pause (Space)">Play</button><button id="next" title="Next shot (Shift + right arrow)" aria-label="Next shot">&#9197;</button><span id="tc"></span>
-      <select id="recmode" title="What the preview shows. Look: the coloured board. Clay: the grey camera-only board (also what Render MP4 saves). My takes: the board with your kept acting takes cut in on their shots" aria-label="View"><option value="look">View: look</option><option value="clay">View: clay</option><option value="takes">View: my takes</option></select></div>
-    <div class="tb" id="acts"><button id="rec" title="Render this shot's board clip to an MP4 (720x1280, 24 fps) into render/mp4">Render MP4<small>save this clip</small></button></div>
+    <div class="tb"><button id="prev" title="Previous shot (Shift + left arrow)" aria-label="Previous shot">&#9664;</button><button id="play" title="Play or pause (Space)" aria-label="Play">&#9654;</button><button id="next" title="Next shot (Shift + right arrow)" aria-label="Next shot">&#9654;</button>
+      <div id="bar" title="Drag to move through the film"><div id="head"></div></div><span id="tc"></span>
+      <select id="recmode" aria-hidden="true" tabindex="-1"><option value="look">look</option><option value="clay">clay</option><option value="takes">my takes</option></select></div>
+    <div class="cap">Record a take<button id="rec" title="Save this shot's board clip as an MP4 (720x1280, 24 fps) into render/mp4">Export MP4</button></div>
+    <div class="tb" id="acts"></div>
   </div>
 </div>
 <div id="side">
@@ -104,7 +165,7 @@
     <tr><td>Click the bar</td><td>Jump to that moment</td></tr><tr><td>Fly cam</td><td>Move the camera with the mouse and <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, record with <kbd>R</kbd></td></tr>
     <tr><td>Phone cam</td><td>Use your phone as the camera: scan the code once, then it links by itself</td></tr>
     <tr><td>Act</td><td>Record yourself acting the shot with the webcam (or the phone)</td></tr>
-    <tr><td>Render MP4</td><td>Saves the board clip to render/mp4 when the board was opened with <b>Start board.command</b>, otherwise to Downloads</td></tr></table></details>
+    <tr><td>Export MP4</td><td>Saves the board clip to render/mp4 when the board was opened with <b>Start board.command</b>, otherwise to Downloads</td></tr></table></details>
   <div id="list"></div>
 </div>
 <div id="vsplit" class="split" role="separator" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
@@ -198,8 +259,14 @@ window.__ready = import('./scene.js?' + Date.now()).then(m => m.build({ THREE, G
 const SH = window.SHOTS, END = SH[SH.length - 1].f[1]; let frame = 0, playing = false;
 const viewSel = document.getElementById('recmode'); viewSel.value = localStorage.getItem(KEY + '-view') || 'look'; if (!viewSel.value) viewSel.value = 'look';
 window.__viewClay = () => viewSel.value === 'clay';
+{ const seg = document.createElement('div'); seg.className = 'seg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'What the preview shows');
+  const TIP = { look: 'The coloured board', clay: 'The grey camera-only board (what Export MP4 saves)', takes: 'The board with your kept acting takes cut in' }, NAME = { look: 'Look', clay: 'Clay', takes: 'My takes' };
+  seg.innerHTML = Object.keys(NAME).map(k => `<button data-v="${k}" title="${TIP[k]}">${NAME[k]}</button>`).join('');
+  const paint = () => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === viewSel.value));
+  seg.onclick = e => { const v = e.target.dataset.v; if (!v) return; viewSel.value = v; viewSel.dispatchEvent(new Event('change')); }; viewSel.addEventListener('change', paint); paint();
+  const t = setInterval(() => { const w = document.querySelector('.ct-frame'); if (w) { w.appendChild(seg); clearInterval(t); } }, 200); }
 const bar = document.getElementById('bar'); const colors = Object.fromEntries(Object.entries(window.SCENES).map(([k, v]) => [k, v.color || '#3a3a44']));
-SH.forEach((s, i) => { const d = document.createElement('div'); d.className = 'blk'; d.style.left = (s.f[0] / END * 100) + '%'; d.style.width = ((s.f[1] - s.f[0]) / END * 100) + '%'; d.style.background = colors[s.scene]; d.textContent = s.id; bar.appendChild(d); });
+SH.forEach((s, i) => { const d = document.createElement('div'); d.className = 'blk'; d.style.left = (s.f[0] / END * 100) + '%'; d.style.width = ((s.f[1] - s.f[0]) / END * 100) + '%'; d.style.background = colors[s.scene]; d.title = 'Shot ' + s.id; bar.appendChild(d); });
 const DKEY = KEY + '-durations', durs = JSON.parse(localStorage.getItem(DKEY) || '{}');
 const setDur = (id, sec) => { const i0 = SH.findIndex(x => x.id === id), srcL = window.__SHOTS_SRC_F[i0][1] - window.__SHOTS_SRC_F[i0][0]; const L = Math.round(Math.max(0.25, Math.min(Math.max(4, srcL / 24), sec)) * 24); const src = window.__SHOTS_SRC_F[SH.findIndex(x => x.id === id)];
   if (L === src[1] - src[0]) delete durs[id]; else durs[id] = L; localStorage.setItem(DKEY, JSON.stringify(durs)); location.reload(); };
@@ -283,14 +350,15 @@ function renderInfo(s) {
   const pickers = window.__thCard ? `<div class="row">${window.__thCard(s)}</div>` : '';
   const fact = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
   document.getElementById('info').innerHTML = `<div class="shot"><div class="st"><b>#${s.id}</b><span class="tag">${+((s.f[1] - s.f[0]) / 24).toFixed(2)} s</span>${s.world ? `<span class="tag">${s.world}</span>` : ''}</div>
-    <div class="what">${s.purpose.replace(/^S\d+\s*/, '')}</div>${pickers}
+    <div class="what${window.__whatOpen ? ' open' : ''}" title="Click to show all">${s.purpose.replace(/^S\d+\s*/, '')}</div>${pickers}
     <details class="fx"${window.__factsOpen ? ' open' : ''}><summary>Shot details</summary><dl class="facts">${fact('Framing', s.size_angle)}${fact('Move', s.move)}${fact('POV', s.pov)}${fact('Composition', s.composition)}${fact('Place', [sc.place, sc.time].filter(Boolean).join(', '))}${fact('Mood', sc.mood)}${fact('Blocking', sc.blocking)}${fact('Light', sc.light)}</dl></details></div>`;
   SH.forEach(x => x.el.classList.toggle('on', x === s));
   if (s.el && renderInfo.last !== s.id && SH.length > 1) { if (renderInfo.last != null) s.el.scrollIntoView({ block: 'nearest' }); }   // only when the shot changes, so playing never drags the panel
   renderInfo.last = s.id;
 }
 window.__renderInfo = renderInfo;
-window.__factsOpen = !new URLSearchParams(location.search).has('edit');   // details open on the plain board, folded while the camera editor needs the room
+window.__factsOpen = false;   // folded until asked for
+document.getElementById('info').addEventListener('click', e => { if (e.target.classList.contains('what')) { window.__whatOpen = !window.__whatOpen; e.target.classList.toggle('open', window.__whatOpen); } });
 document.getElementById('info').addEventListener('toggle', e => { if (e.target.classList.contains('fx')) window.__factsOpen = e.target.open; }, true);
 let last = 0, acc = 0;
 function loop(ts) { if (playing) { acc += (ts - last) / 1000; while (acc >= 1 / 24) { acc -= 1 / 24; frame = (frame + 1) % END; } draw(); } last = ts; requestAnimationFrame(loop); }
@@ -298,8 +366,9 @@ requestAnimationFrame(loop);
 const play = document.getElementById('play'); play.onclick = () => {
   // v24 (Tim, 1 Dec 2026: space paused the preview but not the keyframe panel): Theatre's own timeline can be playing too; if it is,
   // this press pauses it (and the board) instead of starting the board's player alongside it
-  if (window.__thPauseAll && window.__thPauseAll()) { playing = false; play.textContent = 'Play'; return; }
-  playing = !playing; play.textContent = playing ? 'Pause' : 'Play'; };
+  if (window.__thPauseAll && window.__thPauseAll()) { playing = false; playUi(); return; }
+  playing = !playing; playUi(); };
+const playUi = () => { play.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;'; play.setAttribute('aria-label', playing ? 'Pause' : 'Play'); };
 const jump = d => { const i = SH.indexOf(shotAt(frame)); const n = SH[Math.max(0, Math.min(SH.length - 1, i + d))]; frame = n.f[0]; draw(); };
 document.getElementById('prev').onclick = () => jump(-1); document.getElementById('next').onclick = () => jump(1);
 { const at = e => { const r = bar.getBoundingClientRect(); frame = Math.max(0, Math.min(END - 1, Math.round((e.clientX - r.left) / r.width * END))); draw(); }; let down = false;   // click or drag the bar to scrub
@@ -333,7 +402,7 @@ window.__frameNow = () => frame; window.__camAt = camAt; window.__shotAt = shotA
     } finally { R.setSize(W, Hh, false); window.__camonly = false; window.__thBusy = false; draw(); rec.innerHTML = REC_HTML; } };
   rec.onclick = async () => { if (rec.disabled) return; rec.disabled = true; const id = window.__th ? window.__th.active : shotAt(frame).id;
     try { const where = await window.__renderMp4(id, mode.value === 'clay'); rec.textContent = 'Saved'; rec.title = where; console.log('Render MP4 saved:', where); }
-    catch (e) { console.error(e); rec.textContent = /fetch|receiver/i.test(String(e)) ? 'Receiver off' : 'Failed'; }
+    catch (e) { console.error(e); rec.textContent = /fetch|receiver/i.test(String(e)) ? 'Helper off' : 'Failed'; }
     finally { setTimeout(() => { rec.innerHTML = REC_HTML; rec.disabled = false; }, 2500); } }; }
 // One frame of a shot's 4 s board clip (96 frames at 24 fps, slot centred): the scene keeps animating through the
 // handles; the camera holds its slot path and the spin/dutch roll carries on at the slot's rate.
@@ -460,7 +529,9 @@ draw();
   window.__thPresets = { PRESETS, applyPreset };
   // The studio's own outline (Shot 01..25 > Camera) repeats the board's shot list, so it stays hidden; the shot list picks the shot. O shows it again.
   let outlineOn = false; const outline = () => { const sr = document.getElementById('theatrejs-studio-root')?.shadowRoot; const ul = sr && [...sr.querySelectorAll('ul')].find(u => u.textContent.includes((P.title || 'Previz') + ' boards'));
-    if (ul && ul.parentElement) ul.parentElement.style.display = outlineOn ? '' : 'none'; };
+    if (ul && ul.parentElement) ul.parentElement.style.display = outlineOn ? '' : 'none';
+    const seq = seqEl(); if (seq && seq.parentElement) for (const c of seq.parentElement.children) { if (c === seq) continue; const r = c.getBoundingClientRect(), tool = c.querySelector('button') && r.height <= 70 && r.top < 5, props = /^Shot \d+\s*:/.test(c.textContent.trim()) && r.width < 400;
+      if (tool || props || c.dataset.tidy) { c.dataset.tidy = 1; c.style.display = outlineOn ? '' : 'none'; } } };
   setInterval(outline, 500); addEventListener('keydown', e => { if (e.key === 'o' && !/INPUT|SELECT|TEXTAREA/.test(e.composedPath()[0]?.tagName)) { outlineOn = !outlineOn; outline(); } });
   // Inline pickers on the shot card (Tim, 1 Dec 2026): shot size, camera level, camera move, per shot. Each writes keyframes on that
   // shot's camera over the whole clip and switches on "use this camera"; the choices are remembered in this browser.
@@ -548,10 +619,12 @@ draw();
       `<span class="pick"><label>Level</label><select data-k="level" data-id="${s.id}">${opt(Object.keys(LEVELS), p.level || levelOf(s))}</select></span>` +
       `<span class="pick"><label>Move</label><select data-k="move" data-id="${s.id}">${opt(moveOpts(s), mv)}</select>` +
       `<input data-k="amt" data-id="${s.id}" type="number" step="0.5" style="width:50px${own ? ';display:none' : ''}" value="${own ? '' : (p.amt ?? '')}" placeholder="amt"><span style="color:#8b8a88;margin-left:3px">${own || !PRESETS[mv] ? '' : PRESETS[mv].unit}</span></span>` +
-      `<button class="pick" data-k="reset" data-id="${s.id}" style="cursor:pointer" title="Back to this shot's own camera (from the shot file); forgets takes and picks on this shot">Reset cam</button>`; };
+      `<span class="pick"><label>Handheld</label><select data-k="hand" data-id="${s.id}">${[['0', 'Off'], ['0.5', 'Light'], ['1', 'Medium'], ['2', 'Strong']].map(([v, n]) => `<option value="${v}"${Math.abs((shots[s.id].obj.value.handheld || 0) - v) < 0.26 ? ' selected' : ''}>${n}</option>`).join('')}</select></span>` +
+      `<button class="pick" data-k="reset" data-id="${s.id}" style="cursor:pointer" title="Back to this shot's own camera (from the shot file); forgets takes and picks on this shot">Reset camera</button>`; };
   document.getElementById('info').addEventListener('click', e => { if (e.target.dataset.k === 'reset') window.__thReset(e.target.dataset.id); });
   document.getElementById('info').addEventListener('change', e => { const el = e.target, id = el.dataset.id, k = el.dataset.k; if (!id || !k || !shots[id]) return;
     if (id !== active) window.__thSync(shots[id].s.f[0]);
+    if (k === 'hand') { window.__thBusy = true; try { studio.transaction(({ set }) => set(shots[id].obj.props.handheld, parseFloat(el.value))); } finally { window.__thBusy = false; } fromTheatre(id); return; }
     baseOf(id); picks[id] = picks[id] || {};
     if (k === 'size') picks[id].size = el.value;
     if (k === 'level') picks[id].level = el.value;
