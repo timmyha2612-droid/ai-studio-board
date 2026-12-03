@@ -60,7 +60,7 @@ function room() {
     .act-strip .win { position:absolute; top:0; bottom:0; background:#ffd60a22; border:3px solid #ffd60a; border-radius:10px; box-sizing:border-box; cursor:grab; }
     .act-strip .h { position:absolute; top:-3px; bottom:-3px; width:20px; background:#ffd60a; cursor:ew-resize; } .act-strip .h.l { left:-3px; border-radius:10px 0 0 10px; } .act-strip .h.r { right:-3px; border-radius:0 10px 10px 0; }
     .act-strip .h::after { content:''; position:absolute; left:8px; top:15px; bottom:15px; width:3px; border-radius:2px; background:#0008; }
-    .act-strip .ph { position:absolute; top:0; bottom:0; width:2px; background:#fff; pointer-events:none; }
+    .act-strip .aph { position:absolute; top:0; bottom:0; width:2px; background:#fff; pointer-events:none; }
     .act-row { display:flex; gap:8px; align-items:center; } .act-row .sp { flex:1; }
     .act-dim { color:#8b8a88; font-size:12px; }
     .act-chip { white-space:nowrap; padding:5px 11px; border-radius:14px; background:#2a2a2d; border:0; font-size:13px; }
@@ -125,7 +125,7 @@ function room() {
       <div class="act-review">
         <div class="act-dim">Drag the yellow box to choose the cut.</div>
         <div class="act-row"><span class="act-dim cutinfo"></span><span class="sp"></span><span class="takes act-row"></span></div>
-        <div class="act-strip"><div class="win"><div class="h l"></div><div class="h r"></div></div><div class="ph"></div></div>
+        <div class="act-strip"><div class="win"><div class="h l"></div><div class="h r"></div></div><div class="aph"></div></div>
         <div class="act-row"><button class="act-chip pp" data-a="pp" title="Play / pause (Space, or tap the picture)">❚❚ Pause</button><button class="act-chip tk2" data-a="takes" title="All takes for this shot">Takes</button><button class="act-chip" data-a="fit" title="Keep a part exactly as long as the board clip">Fit ${+(CLIP / 24).toFixed(1)} s</button><button class="act-chip" data-a="all">Whole take</button></div>
         <div class="act-row"><button class="act-b" data-a="rec">↺ Retake</button><button class="act-b go" data-a="keep">✓ Keep</button><button class="act-b" data-a="next">Keep, next →</button></div>
       </div>
@@ -218,7 +218,7 @@ function room() {
   const offsetOf = (t, sh) => { const L = sh.f[1] - sh.f[0], pre = Math.floor((CLIP - L) / 2); if (!t.free) return (pre - Math.round(t.a * 24)) / 24;
     let o = (pre - Math.round(t.a * 24) % CLIP) / 24; if (o < 0) o += CLIP / 24; return o <= t.len ? o : 0; };
   const showLive = on => { live.style.display = on ? '' : 'none'; takeV.style.display = on ? 'none' : ''; ghost.style.display = on ? '' : 'none'; if (on) takeV.pause(); };
-  const review = i => { const t = list()[i]; if (!t) { st.phase = 'idle'; st.cur = -1; showLive(true); return ui(); } st.cur = i; st.phase = 'review'; if (/^No takes yet/.test(q('.msg').textContent)) msg(''); takeV.src = t.url; takeV.currentTime = 0; takeV.play().catch(() => {}); showLive(false); ui(); };
+  const review = i => { const t = list()[i]; if (!t) { st.phase = 'idle'; st.cur = -1; showLive(true); return ui(); } st.cur = i; st.phase = 'review'; if (/^No takes yet|^Rehearse/.test(q('.msg').textContent)) msg(''); takeV.src = t.url; takeV.currentTime = 0; takeV.play().catch(() => {}); showLive(false); ui(); };
   const setShot = i => { if (st.phase === 'count' || st.phase === 'rec') stopRec(true); st.idx = (i + SH.length) % SH.length; st.phase = 'idle'; st.cur = -1; st.t0 = performance.now(); showLive(true);
     const tk = list(); if (tk.length) review(tk.length - 1); else ui(); loadKept(shot().id); };
   // a shot's kept take comes back as a take after a reload (Tim, 2 Dec 2026: "the shot said kept but i cant preview it again"):
@@ -326,7 +326,7 @@ function room() {
     if (st.phase === 'rec') { k = n = Math.floor((now - st.t0) / 1000 * 24); if (S.free) { n = k % CLIP; if (k >= 60 * 24) stopRec(false); } else if (n >= CLIP) { n = CLIP - 1; stopRec(false); } }
     else if (st.phase === 'review') { const t = curTake(); if (t) { const c = takeV.currentTime; if (!takeV.paused || takeV.ended) { if (takeV.ended || c >= t.a + t.len - 0.02 || c < t.a - 0.1) { takeV.currentTime = t.a; takeV.play().catch(() => {}); } }
         const pre = Math.floor((CLIP - (shot().f[1] - shot().f[0])) / 2);
-        n = Math.max(0, Math.min(CLIP - 1, t.keptOff != null ? Math.floor(pre + (takeV.currentTime - t.keptOff) * 24) : Math.floor((takeV.currentTime - t.a) * 24))); q('.act-strip .ph').style.left = (takeV.currentTime / t.dur * 100) + '%'; } }
+        n = Math.max(0, Math.min(CLIP - 1, t.keptOff != null ? Math.floor(pre + (takeV.currentTime - t.keptOff) * 24) : Math.floor((takeV.currentTime - t.a) * 24))); q('.act-strip .aph').style.left = (takeV.currentTime / t.dur * 100) + '%'; } }
     else if (st.phase === 'idle') n = Math.floor((now - st.t0) / 1000 * 24) % CLIP;
     window.__clipFrame(shot().id, n, false);   // the board frame for this moment, then copies of it (same task, so the picture is still there)
     cctx.drawImage(board, 0, 0, copy.width, copy.height); gctx.clearRect(0, 0, ghost.width, ghost.height); gctx.drawImage(board, 0, 0, ghost.width, ghost.height); ghost.style.opacity = S.ghost;

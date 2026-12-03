@@ -253,7 +253,7 @@ function desktopMode() {
     clock.rec = null; recB.textContent = 'Record'; if (r.phase === 'rec' && r.sm.length > 12) { review.add(r.sm, rig.id); say('Drag the yellow box to choose the part to keep, then <kbd>Enter</kbd> or Send to shot. <kbd>R</kbd> records again.'); revBox.scrollIntoView({ block: 'nearest' }); }
     else say('That take was too short, nothing kept. ' + FLY_HELP); };
   recB.onclick = toggleRec;
-  undoB.onclick = () => { if (lastSaved && window.__thUndoTake(lastSaved)) { say(`Take on shot ${lastSaved} undone: the old move is back.`); undoB.style.display = 'none'; lastSaved = null; } };
+  undoB.onclick = () => { if (lastSaved && window.__thUndoTake(lastSaved)) { say(`Take on shot ${lastSaved} undone: the old move is back.`); undoB.style.display = 'none'; lastSaved = null; if (!mode) setTimeout(() => { if (!mode && !lastSaved) bar.classList.remove('show'); }, 2500); } };
 
   // fly controls: keys and mouse (only while flying)
   const keys = new Set(); let drag = null;
@@ -289,10 +289,10 @@ function desktopMode() {
   requestAnimationFrame(tick);
 
   // ---------- phone link ----------
-  const modal = $('div'); modal.className = 'ct-modal'; modal.innerHTML = `<div class="ct-card"><b style="font-size:15px">Phone cam</b>
-    <div>On the phone, open the board and tap <b>Connect to computer</b>, then scan this code (or type the short code below). The phone remembers this computer after that.</div><div id="ctQR"></div>
-    <div class="ct-url" id="ctUrl"></div><div id="ctState" style="margin-top:8px;color:#8b8a88">Starting the link...</div>
-    <div style="display:flex;gap:8px;margin-top:12px"><button class="ct-btn" id="ctClose" style="margin-left:auto">Close</button></div></div>`;
+  const modal = $('div'); modal.className = 'ct-modal'; modal.innerHTML = `<div class="ct-card"><h3>Use your phone as the camera</h3>
+    <ol><li>Open the board on your phone.</li><li>Tap <b>Connect to computer</b> and scan this code.</li></ol><div id="ctQR"></div>
+    <div class="code" id="ctCode"></div><div class="ct-url" id="ctUrl" style="text-align:center"></div><div id="ctState">Starting the link...</div>
+    <div style="display:flex;gap:8px;margin-top:14px;align-items:center"><span style="color:#9a9894;font-size:12px">Needed once. After that the phone links by itself.</span><button class="ct-btn" id="ctClose" style="margin-left:auto">Close</button></div></div>`;
   document.body.appendChild(modal);
   const mState = modal.querySelector('#ctState'); modal.querySelector('#ctClose').onclick = () => { modal.style.display = 'none'; };
   let peer = null, conn = null, seen = 0;
@@ -303,14 +303,14 @@ function desktopMode() {
     peer = new window.peerjs.Peer('ais-' + KEY + '-' + code);
     peer.on('open', () => { const url = phoneUrl(code); const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make();
       const box = modal.querySelector('#ctQR'); box.innerHTML = qr.createImgTag(6, 8); box.querySelector('img').style.cssText = 'display:block;margin:10px auto;border-radius:6px;width:220px;height:220px';
-      modal.querySelector('#ctUrl').innerHTML = `On the phone: <b>Connect to computer</b>, then scan this, or type the code <b style="font:700 22px ui-monospace,monospace;letter-spacing:3px;color:#fff">${code}</b><br>${url}`;
+      modal.querySelector('#ctCode').textContent = code; modal.querySelector('#ctUrl').textContent = 'or type this code on the phone';
       mState.textContent = location.protocol === 'https:' || P.phoneUrl ? 'Waiting for the phone...' : 'Waiting for the phone... (the phone opens the online copy; keep shots.js the same in both)'; });
     peer.on('error', e => { console.warn('phone link', e.type, e); if (e.type === 'unavailable-id') { localStorage.removeItem(KEY + '-phonecode'); peer.destroy(); peer = null; mState.textContent = 'Code in use, making a new one...'; setTimeout(link, 300); }
       else mState.textContent = 'Link problem: ' + e.type + ' (check the internet connection, then reload)'; });
     peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
-    peer.on('connection', c => { conn = c; c.on('open', () => { localStorage.setItem(KEY + '-phone-paired', '1'); mState.textContent = 'Phone connected.'; enter('phone');
+    peer.on('connection', c => { conn = c; c.on('open', () => { localStorage.setItem(KEY + '-phone-paired', '1'); mState.textContent = 'Phone connected.'; mState.classList.add('ok'); enter('phone');
         say('<b>Phone cam connected.</b> Move with the phone, record, then pick the part to keep on the phone and send it here.'); setTimeout(() => { modal.style.display = 'none'; }, 900); });
-      c.on('data', onPhone); c.on('close', () => { if (conn === c) { conn = null; if (mode === 'phone') leave(); mState.textContent = 'Phone left. Scan again to reconnect.'; say('Phone disconnected.'); } }); });
+      c.on('data', onPhone); c.on('close', () => { if (conn === c) { conn = null; if (mode === 'phone') leave(); mState.classList.remove('ok'); mState.textContent = 'Phone left. Open the board on the phone to reconnect.'; say('Phone disconnected.'); } }); });
   };
   // after a reload (a new shot length reloads the page), the link comes back by itself when the phone was linked in this session
   // once a phone has been linked, the editor listens for it on every load, so the phone links by itself (no QR again)
@@ -344,7 +344,7 @@ function phoneMode() {
     .ph { position:fixed; z-index:10; color:#fff; font:13px system-ui; }
     .ph button, .ph select { font:600 15px system-ui; color:#fff; background:#000a; border:1px solid #fff4; border-radius:12px; padding:0 14px; min-height:44px; min-width:44px; }
     .ph-zone { position:fixed; top:0; bottom:0; z-index:5; touch-action:none; }
-    .ph-zone .hint { position:absolute; bottom:215px; left:0; right:0; text-align:center; font:12px system-ui; color:#fff8; pointer-events:none; }
+    .ph-zone .hint { position:absolute; bottom:256px; left:0; right:0; text-align:center; font:12px system-ui; color:#fff8; pointer-events:none; }
     .ph-zone + .ph-zone { border-left:1px dashed #ffffff22; }
     .ph-base { position:fixed; z-index:6; border-radius:50%; border:2px solid #fff6; background:#0004; pointer-events:none; display:none; }
     .ph-knob { position:fixed; z-index:7; width:56px; height:56px; margin:-28px 0 0 -28px; border-radius:50%; background:#fffd; pointer-events:none; display:none; }

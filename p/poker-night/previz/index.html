@@ -46,7 +46,7 @@
   .tb { display:flex; gap:10px; align-items:center; }
   #play { width:40px; height:40px; flex:none; padding:0; border-radius:50%; background:var(--ink); color:#111; border-color:var(--ink); font-size:14px; line-height:1; }
   #play:hover { background:#fff; }
-  #prev, #next { width:32px; height:32px; padding:0; flex:none; border-radius:50%; font-size:12px; }
+  #prev, #next { width:32px; height:32px; padding:0 0 3px; flex:none; border-radius:50%; font-size:20px; line-height:1; }
   body.one-shot #prev, body.one-shot #next { display:none; }
   #bar { position:relative; flex:1; min-width:0; height:28px; cursor:pointer; touch-action:none; }
   #bar::before { content:''; position:absolute; left:0; right:0; top:11px; height:6px; border-radius:3px; background:var(--raised); }
@@ -101,11 +101,13 @@
   #list { margin-top:12px; padding-bottom:16px; }
   #list div { font-size:12.5px; padding:7px 8px; border-radius:8px; cursor:pointer; color:#bdbbb8; align-items:center !important; }
   #list div:hover { background:#1c1c20; } #list div.on { color:#fff; background:var(--raised); }
-  #list div > span:last-child { display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; }
-  #list input { border-radius:6px !important; border-color:var(--line) !important; background:#1a1a1e !important; padding:3px 6px !important; }
+  #list .n { flex:none; min-width:24px; text-align:center; font-size:12px; background:#2a2a30; color:#cfcdca; border-radius:6px; padding:0 6px; } #list div.on .n { background:var(--ink); color:#111; }
+  #list .t { flex:1; min-width:0; } #list .t .a, #list .t small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #list .t small { color:var(--dim); font-size:12px; }
+  #list .u { color:var(--dim); margin-left:-4px; }
+  #list input { border-radius:6px; border:1px solid var(--line); background:#1a1a1e; padding:3px 6px; font-size:12px; }
   body.one-shot #list div { cursor:default; background:none !important; padding-left:0; color:var(--dim); }
   body.one-shot #list div::before { content:'Shot length'; order:-1; }
-  body.one-shot #list div > span:last-child { display:none; }
+  body.one-shot #list .n, body.one-shot #list .t { display:none; }
 
   /* Fly cam and Phone cam tools under the frame (camtake.js), and the take review: same parts on the Mac and the phone */
   html body .ct-bar { width:min(100%, max(var(--cw), 410px)); gap:8px; font-size:12px; color:var(--dim); background:var(--raised); border:1px solid var(--line); border-radius:14px; padding:10px; }
@@ -116,6 +118,7 @@
   html body .ct-btn.on { background:var(--ink); border-color:var(--ink); color:#111; font-weight:600; }
   html body .ct-bar #ctRec { order:-1; background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; padding:9px 16px; border-radius:999px; }
   html body .ct-bar #ctRec::before { content:''; display:inline-block; width:9px; height:9px; border-radius:50%; background:#fff; margin-right:8px; }
+  body:not(.flying) .ct-bar #ctRec, body:not(.flying) .ct-bar #ctTrack, body:not(.flying) .ct-bar #ctSet { display:none !important; }   /* outside Fly cam the bar is only a message and Undo */
   html body .ct-review { width:min(100%, max(var(--cw), 410px)); background:var(--raised); border:1px solid var(--line); border-radius:14px; padding:12px; }
   html body .ct-strip { height:52px; background:#0d0d0f; border-radius:10px; margin:10px 0; }
   html body .ct-win { background:#ffd60a26; border:3px solid var(--sel); border-radius:10px; box-sizing:border-box; }
@@ -139,6 +142,20 @@
   html body .act-side .act-brief .what { display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; } html body .act-side .act-brief.open .what { display:block; }
   html body .act-side .act-brief small { display:none; } html body .act-side .act-brief.open small { display:block; } html body .act-side .act-brief { cursor:pointer; }
   html body .act-b.go { background:var(--sel); }
+  html body .act-pill { padding:0 14px; } html body .act-pill b, html body .act-pill span, html body .act-pill i { line-height:1.2; align-self:center; }
+  html body.one-shot .act-pill span, html body.one-shot .act-pill i { display:none; } html body.one-shot .act-pill { flex:none; pointer-events:none; }
+  html body.one-shot .act-top { justify-content:space-between; } html body.one-shot .act [data-a=next] { display:none; }
+  html body .act-review .act-row:has(> .act-chip) { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin-right:-16px; padding-right:16px; } html body .act-review .act-row::-webkit-scrollbar { display:none; }
+  html body .act-review .act-chip { flex:none; } html body .act-review > .act-dim:first-child { display:none; }   /* the yellow box explains itself; the room goes to Retake and Keep */
+  html body .act-set { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); } html body .act-set select, html body .act-set input[type=range] { width:100%; min-width:0; } html body .act-set input[type=checkbox] { justify-self:end; }
+  html body #phPairSheet #ppGo { background:var(--ink); color:#111; }
+  html body .act button { border-color:transparent; } html body .act .act-rec { border:4px solid #fff; }
+  html body #cloudS { z-index:100001; }   /* above the camera editor's timeline */
+  html body .ct-card h3 { margin:0 0 4px; font-size:17px; } html body .ct-card ol { margin:8px 0 0; padding-left:18px; color:#cfcdca; line-height:1.6; }
+  html body .ct-card .code { font:700 26px ui-monospace, monospace; letter-spacing:5px; color:#fff; text-align:center; margin:2px 0 6px; }
+  html body .ct-card #ctState { display:flex; align-items:center; gap:8px; margin-top:12px; color:var(--dim); }
+  html body .ct-card #ctState::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--sel); animation:ctpulse 1.2s ease-in-out infinite; } html body .ct-card #ctState.ok::before { background:var(--ok); animation:none; }
+  @keyframes ctpulse { 50% { opacity:.25; } }
   html body .ct-card { background:var(--raised); border:1px solid var(--line); border-radius:18px; padding:22px; width:360px; }
 </style>
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.180.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/" } }</script>
@@ -147,7 +164,7 @@
 <div id="stage">
   <canvas id="c" width="540" height="960"></canvas>
   <div id="controls">
-    <div class="tb"><button id="prev" title="Previous shot (Shift + left arrow)" aria-label="Previous shot">&#9664;</button><button id="play" title="Play or pause (Space)" aria-label="Play">&#9654;</button><button id="next" title="Next shot (Shift + right arrow)" aria-label="Next shot">&#9654;</button>
+    <div class="tb"><button id="play" title="Play or pause (Space)" aria-label="Play">&#9654;</button><button id="prev" title="Previous shot (Shift + left arrow)" aria-label="Previous shot">&#8249;</button><button id="next" title="Next shot (Shift + right arrow)" aria-label="Next shot">&#8250;</button>
       <div id="bar" title="Drag to move through the film"><div id="head"></div></div><span id="tc"></span>
       <select id="recmode" aria-hidden="true" tabindex="-1"><option value="look">look</option><option value="clay">clay</option><option value="takes">my takes</option></select></div>
     <div class="cap">Record a take<button id="rec" title="Save this shot's board clip as an MP4 (720x1280, 24 fps) into render/mp4">Export MP4</button></div>
@@ -278,8 +295,8 @@ window.__setDur = setDur; window.__resetDurs = () => { localStorage.removeItem(D
   n.appendChild(x); }
 const list = document.getElementById('list'); SH.forEach(s => { const d = document.createElement('div'); d.style.cssText = 'display:flex;gap:8px;align-items:center';
   const L = s.f[1] - s.f[0], changed = durs[s.id] != null;
-  d.innerHTML = `<input type="number" min="0.25" max="${Math.max(4, (window.__SHOTS_SRC_F[SH.indexOf(s)][1] - window.__SHOTS_SRC_F[SH.indexOf(s)][0]) / 24)}" step="0.25" value="${+(L / 24).toFixed(2)}" title="Shot length in seconds (${L} frames)${changed ? ', changed here' : ''}" style="width:58px;background:#2b2b2f;color:${changed ? '#ffcf6b' : '#e8e6e3'};border:1px solid #3a3a3f;border-radius:3px;font:12px system-ui;padding:1px 4px"><span>s</span><span style="flex:1"></span>`;
-  d.querySelector('span:last-child').textContent = `#${s.id}  ${s.size_angle}  ·  ${s.purpose}`;
+  d.innerHTML = `<b class="n">${s.id}</b><span class="t"><span class="a"></span><small></small></span><input type="number" min="0.25" max="${Math.max(4, (window.__SHOTS_SRC_F[SH.indexOf(s)][1] - window.__SHOTS_SRC_F[SH.indexOf(s)][0]) / 24)}" step="0.25" value="${+(L / 24).toFixed(2)}" title="Shot length in seconds (${L} frames)${changed ? ', changed here' : ''}" aria-label="Length of shot ${s.id} in seconds" style="width:58px;color:${changed ? '#ffd60a' : '#f2f0ed'}"><span class="u">s</span>`;
+  d.querySelector('.a').textContent = s.size_angle; d.querySelector('small').textContent = s.purpose.replace(/^S\d+\s*/, '');
   const inp = d.querySelector('input'); inp.onclick = e => e.stopPropagation(); inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); };
   inp.onchange = () => { const v = parseFloat(inp.value); if (v > 0 && Math.abs(v * 24 - L) >= 1) setDur(s.id, v); };
   d.onclick = () => { frame = s.f[0]; draw(); }; list.appendChild(d); s.el = d; });
@@ -532,7 +549,8 @@ draw();
     if (ul && ul.parentElement) ul.parentElement.style.display = outlineOn ? '' : 'none';
     const seq = seqEl(); if (seq && seq.parentElement) for (const c of seq.parentElement.children) { if (c === seq) continue; const r = c.getBoundingClientRect(), tool = c.querySelector('button') && r.height <= 70 && r.top < 5, props = /^Shot \d+\s*:/.test(c.textContent.trim()) && r.width < 400;
       if (tool || props || c.dataset.tidy) { c.dataset.tidy = 1; c.style.display = outlineOn ? '' : 'none'; } } };
-  setInterval(outline, 500); addEventListener('keydown', e => { if (e.key === 'o' && !/INPUT|SELECT|TEXTAREA/.test(e.composedPath()[0]?.tagName)) { outlineOn = !outlineOn; outline(); } });
+  setInterval(outline, 500); { let n = 0; const fast = setInterval(() => { outline(); if (++n > 40) clearInterval(fast); }, 80); }   // quick at first, so the built-in panels do not flash on load
+  addEventListener('keydown', e => { if (e.key === 'o' && !/INPUT|SELECT|TEXTAREA/.test(e.composedPath()[0]?.tagName)) { outlineOn = !outlineOn; outline(); } });
   // Inline pickers on the shot card (Tim, 1 Dec 2026): shot size, camera level, camera move, per shot. Each writes keyframes on that
   // shot's camera over the whole clip and switches on "use this camera"; the choices are remembered in this browser.
   const SIZES = { EWS: 12, WS: 3, MWS: 1.5, MS: 0.75, MCU: 0.45, CU: 0.28, ECU: 0.1 };   // visible frame height, in subject heights
