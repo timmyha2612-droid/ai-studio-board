@@ -44,7 +44,7 @@
 <div class="bar bot"><button id="play">▶︎ Play</button><button id="rec" aria-label="Record"></button><button id="save" disabled>Save</button></div>
 <div id="msg"></div>
 <div id="start"><div class="t">Post cam</div>
-  <p>Film a handheld camera over a finished clip. Open a 9:16 clip from this phone. It stays on the phone.</p>
+  <p id="intro">Film a handheld camera over a finished clip. Open a 9:16 clip from this phone. It stays on the phone.</p>
   <div id="clips" style="display:none;width:min(100%,420px);flex-direction:column;gap:8px;text-align:left"></div>
   <label class="btn">Open a clip from this phone<input id="file" type="file" accept="video/*"></label>
   <button id="closeApp" style="display:none">Back to the board</button>
@@ -79,7 +79,7 @@ async function cloudClips() { const c = CL(), box = $('clips'); if (!c) return; 
       try { const u = await c.link(r.storage_path, 6 * 3600); clipTake = r; openSrc(u, (r.title || r.kind) + '_' + r.id.slice(0, 8)); } catch (e) { b.querySelector('small').textContent = 'Could not open: ' + e.message; } });
   } catch (e) { box.innerHTML = '<small>Could not load the cloud: ' + e.message + '</small>'; } }
 $('closeApp').onclick = () => parent.postMessage('postcam-close', '*');
-if (EMBED) cloudClips();
+if (EMBED) { $('intro').textContent = 'Film a handheld camera over a finished clip: pick one from the cloud, or open one from this phone.'; cloudClips(); }
 async function askGyro() { try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) {} }
 addEventListener('deviceorientation', e => { if (e.beta == null) return; const o = { b: e.beta, g: e.gamma };
   if (!g0) g0 = o; const d = Math.PI / 180; gx = Math.tan((o.g - g0.g) * d); gy = Math.tan((o.b - g0.b) * d); });
