@@ -2,7 +2,8 @@
 // FPS-style settings, free-length recording and picking the part of the take to keep).
 // Two ways to drive a shot's camera by hand and record the move into that shot's Theatre.js keyframes:
 //  - Fly cam (computer, ?edit): W A S D to move, the arrow keys to pan and tilt (or drag on the frame), Q / E down and up, scroll for
-//    the lens, R to start and stop.
+//    the lens, R to start and stop. A game controller (PS5 and the like) works too: sticks move and look, L2 / R2 down and up,
+//    L1 / R1 lens, Cross start and stop.
 //  - Phone cam: the computer shows a QR code; the phone opens this page with ?phone=CODE, aims with its gyro, the left half of the
 //    screen is the move stick, the right half is height (up / down) and turn (left / right). It streams to the computer live (PeerJS).
 // Recording runs as long as you like (up to 60 s) while the shot's 4 s clip loops. Then you pick the part to keep on a strip: drag
@@ -21,7 +22,8 @@ const R6 = a => a.map(x => +(+x).toFixed(4));
 const css = $('style'); css.textContent = `
   .ct-btn { background:#2b2b2f; color:#e8e6e3; border:1px solid #3a3a3f; border-radius:4px; padding:4px 10px; cursor:pointer; font:inherit; }
   .ct-btn.on { background:#d84b3c; border-color:#d84b3c; color:#fff; }
-  .ct-bar { width:var(--cw); display:none; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px; color:#8b8a88; }
+  .ct-bar { width:100%; display:none; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px; color:#8b8a88; }
+  .ct-bar #ctHelp { flex:1 1 100%; order:2; }   /* the buttons sit on the first line, always in view; the help text goes under them */
   .ct-bar.show { display:flex; }
   .ct-bar b { color:#e8e6e3; font-weight:600; }
   .ct-badge { position:absolute; left:10px; top:10px; padding:2px 8px; border-radius:3px; font:600 12px system-ui; color:#fff; background:#0009; pointer-events:none; line-height:1.5; }
@@ -215,9 +217,9 @@ function desktopMode() {
   const phB = $('button'); phB.className = 'ct-btn'; phB.textContent = 'Phone cam'; phB.title = 'Use your phone as the camera (gyro and thumb sticks)';
   controls.insertBefore(phB, document.getElementById('tc')); controls.insertBefore(flyB, phB);
   const bar = $('div'); bar.className = 'ct-bar'; controls.after(bar);
-  bar.innerHTML = `<span id="ctHelp"></span><span style="margin-left:auto"></span><select class="ct-btn" id="ctTrack" title="Soft tracking: keeps what you pick in or near the centre"></select><button class="ct-btn" id="ctSet">Settings</button>
+  bar.innerHTML = `<span id="ctHelp"></span><select class="ct-btn" id="ctTrack" title="Soft tracking: keeps what you pick in or near the centre"></select><button class="ct-btn" id="ctSet">Settings</button>
     <button class="ct-btn" id="ctRec">Record (R)</button><button class="ct-btn" id="ctUndo" style="display:none">Undo take</button>`;
-  const setBox = $('div', 'display:none;width:var(--cw);background:#1b1b1d;border:1px solid #3a3a3f;border-radius:8px;padding:10px;color:#e8e6e3'); bar.after(setBox);
+  const setBox = $('div', 'display:none;width:100%;background:#1b1b1d;border:1px solid #3a3a3f;border-radius:8px;padding:10px;color:#e8e6e3'); bar.after(setBox);
   wireSettings(setBox, SET_ROWS.filter(r => !['turn', 'stick'].includes(r[0])));
   const trSel = bar.querySelector('#ctTrack'); let picking = false;
   const fillTrack = () => { const list = trackables().map(o => o.name); trSel.innerHTML = `<option value="">Track: off</option>${list.map(n => `<option${track.on && track.name === n ? ' selected' : ''}>${n}</option>`).join('')}` +
@@ -226,13 +228,22 @@ function desktopMode() {
   trSel.onchange = () => { const v = trSel.value; if (v === '__pick') { picking = true; say('<b>Click what to track</b> on the frame.'); return; }
     if (!v) { setTrack(null); return; } if (track.on && track.name === v) return; setTrack(trackables().find(o => o.name === v), null, v); };
   const revBox = $('div'); setBox.after(revBox);
+  // Keep the fly cam's buttons on screen (Tim, 5 Dec 2026: "i cant see the button"): whatever opens under the frame (this bar, the
+  // settings, the take review) takes its height off the frame, so nothing is pushed below the window.
+  { const stage = document.getElementById('stage'); stage.style.overflowY = 'auto'; let lastH = -1;
+    const holder = [...stage.children].find(e => e === canvas || e.contains(canvas));
+    const fit = () => { const rest = [...stage.children].filter(e => e !== holder && e.offsetHeight);
+      const used = rest.reduce((a, e) => a + e.offsetHeight, 0) + rest.length * 10 + 48;   // everything but the frame, its gaps and the padding
+      if (Math.abs(used - lastH) < 3) return; lastH = used;
+      stage.style.setProperty('--cw', `max(150px, min(100%, calc((100vh - ${used}px) * 0.5625)))`); };
+    const ro = new ResizeObserver(fit); [...stage.children].forEach(e => { if (e !== holder) ro.observe(e); }); addEventListener('resize', () => { lastH = -1; fit(); }); fit(); }
   const help = bar.querySelector('#ctHelp'), recB = bar.querySelector('#ctRec'), undoB = bar.querySelector('#ctUndo');
   bar.querySelector('#ctSet').onclick = () => { setBox.style.display = setBox.style.display === 'none' ? 'block' : 'none'; };
   const needEdit = () => { if (EDIT) return false; if (confirm('Recording a take writes keyframes in the camera editor. Open the editor (?edit) now?')) location.search = '?edit'; return true; };
   const activeId = () => (window.__th ? window.__th.active : window.__shotAt(0).id);
   let mode = null, lastSaved = null;   // mode: 'fly' | 'phone'
   const say = t => { help.innerHTML = t; };
-  const FLY_HELP = '<b>Fly cam</b> · W A S D move · arrows pan / tilt (or drag) · Q / E down, up · scroll: lens · Shift fast, Alt slow · R start / stop · Esc leave';
+  const FLY_HELP = '<b>Fly cam</b> · W A S D move · arrows pan / tilt (or drag) · Q / E down, up · scroll: lens · Shift fast, Alt slow · R start / stop · Esc leave<br><b>Controller</b> · left stick move · right stick pan / tilt · L2 / R2 down, up · L1 / R1 lens · ✕ start / stop · ○ leave';
   const enter = m => { window.__stopPlay(); mode = m; bar.classList.add('show'); flyB.classList.toggle('on', m === 'fly'); phB.classList.toggle('on', m === 'phone');
     if (m === 'fly') { setShot(activeId()); live.id = rig.id; clock.t0 = performance.now(); say(FLY_HELP); }
     recB.style.display = m === 'fly' ? '' : 'none'; };
@@ -269,14 +280,29 @@ function desktopMode() {
   canvas.addEventListener('pointerup', () => { drag = null; });
   canvas.addEventListener('wheel', e => { if (mode !== 'fly' || review.open) return; e.preventDefault(); rig.lens = Math.max(10, Math.min(300, rig.lens * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
 
+  // Game controller (Tim, 5 Dec 2026: "support ps5 controller"), standard layout: left stick moves, right stick pans and tilts,
+  // L2 / R2 go down and up, L1 / R1 widen and tighten the lens, Cross starts and stops a take, Circle leaves. Sticks are analogue:
+  // a small push is a slow move. The browser only sees a controller after one of its buttons is pressed.
+  const padWas = {}; let padSeen = false;
+  const pad = dt => { const z = { x: 0, y: 0, z: 0, pan: 0, tilt: 0 };
+    const g = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(p => p && p.connected && p.axes.length >= 4); if (!g) return z;
+    if (!padSeen) { padSeen = true; say(FLY_HELP + ' · <b>Controller connected</b>'); }
+    const dz = v => Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88, b = i => (g.buttons[i] ? g.buttons[i].value : 0);
+    const hit = i => { const on = b(i) > 0.5, was = padWas[i]; padWas[i] = on; return on && !was; };
+    z.x = dz(g.axes[0]); z.z = -dz(g.axes[1]); z.y = b(7) - b(6); z.pan = -dz(g.axes[2]); z.tilt = -dz(g.axes[3]);
+    const zoom = b(5) - b(4); if (zoom) rig.lens = Math.max(10, Math.min(300, rig.lens * Math.exp(zoom * dt * 0.9)));
+    if (hit(0)) toggleRec(); if (hit(1) && !clock.rec && !review.open) setTimeout(leave, 0);
+    return z; };
+  addEventListener('gamepadconnected', () => { if (mode === 'fly') say(FLY_HELP + ' · <b>Controller connected</b>'); });
   let last = performance.now();
   const tick = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (mode === 'fly') {
       if (review.open) { const v = review.view(now); if (v) { showPose(v.c); live.id = rig.id; window.__clipFrame(rig.id, v.n, false); overlay(0, 'REVIEW · shot ' + rig.id); } }
       else {
-        const wish = { x: (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), y: (keys.has('e') ? 1 : 0) - (keys.has('q') ? 1 : 0), z: (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0) };
+        const gp = pad(dt);   // a game controller (PS5 DualSense and the like), when one is connected
+        const wish = { x: (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + gp.x, y: (keys.has('e') ? 1 : 0) - (keys.has('q') ? 1 : 0) + gp.y, z: (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0) + gp.z };
         const d = assist(dt, rig.raw, rig.lens); if (d) rig.raw.premultiply(d);
-        const pan = (keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0), tilt = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
+        const pan = (keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0) + gp.pan, tilt = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0) + gp.tilt;
         if (pan || tilt) { const k = 1.1 * dt * S.look * Math.min(1, 40 / rig.lens) * (keys.has('Alt') ? 0.3 : 1);   // radians a second; longer lens, finer aim
           const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pan * k), pitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt * k);
           rig.raw.premultiply(yaw).multiply(pitch); const f = new THREE.Vector3(0, 0, -1).applyQuaternion(rig.raw);
