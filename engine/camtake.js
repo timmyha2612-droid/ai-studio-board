@@ -296,7 +296,13 @@ function desktopMode() {
   document.body.appendChild(modal);
   const mState = modal.querySelector('#ctState'); modal.querySelector('#ctClose').onclick = () => { modal.style.display = 'none'; };
   let peer = null, conn = null, seen = 0;
-  const phoneUrl = code => (location.protocol === 'https:' ? location.href.split(/[?#]/)[0] : (P.phoneUrl || location.href.split(/[?#]/)[0])) + '?phone=' + code;
+  // The phone opens the one shared online engine and gets this project's shots.js and scene.js from this computer over the link
+  // (link.html), so a project never needs its own online copy. PROJECT.phoneUrl (a project's own online copy) still wins when set.
+  const SHARED = (P.engineUrl || 'https://timmyha2612-droid.github.io/ai-studio-board/engine/').replace(/\/?$/, '/');
+  const phoneUrl = code => location.protocol === 'https:' ? location.href.split(/[?#]/)[0] + '?phone=' + code + (window.__PROJ ? '&k=' + encodeURIComponent(KEY) : '')
+    : P.phoneUrl ? P.phoneUrl + '?phone=' + code : SHARED + 'link.html?k=' + encodeURIComponent(KEY) + '&phone=' + code;
+  const projectFiles = async () => { if (window.__PROJ) return window.__PROJ; const get = f => fetch(f + '?' + Date.now(), { cache: 'no-store' }).then(r => r.text());
+    const [shots, scene] = await Promise.all([get('shots.js'), get('scene.js')]); return { shots, scene }; };
   phB.onclick = async () => { if (needEdit()) return; modal.style.display = 'flex'; if (peer) return; await load('vendor/camtake/peerjs.min.js'); await load('vendor/camtake/qrcode.js'); link(); };
   const link = () => {
     let code = localStorage.getItem(KEY + '-phonecode'); if (!code) { code = Math.random().toString(36).slice(2, 8); localStorage.setItem(KEY + '-phonecode', code); }
@@ -304,11 +310,13 @@ function desktopMode() {
     peer.on('open', () => { const url = phoneUrl(code); const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make();
       const box = modal.querySelector('#ctQR'); box.innerHTML = qr.createImgTag(6, 8); box.querySelector('img').style.cssText = 'display:block;margin:10px auto;border-radius:6px;width:220px;height:220px';
       modal.querySelector('#ctUrl').innerHTML = `On the phone: <b>Connect to computer</b>, then scan this, or type the code <b style="font:700 22px ui-monospace,monospace;letter-spacing:3px;color:#fff">${code}</b><br>${url}`;
-      mState.textContent = location.protocol === 'https:' || P.phoneUrl ? 'Waiting for the phone...' : 'Waiting for the phone... (the phone opens the online copy; keep shots.js the same in both)'; });
+      mState.textContent = 'Waiting for the phone...'; });
     peer.on('error', e => { console.warn('phone link', e.type, e); if (e.type === 'unavailable-id') { localStorage.removeItem(KEY + '-phonecode'); peer.destroy(); peer = null; mState.textContent = 'Code in use, making a new one...'; setTimeout(link, 300); }
       else mState.textContent = 'Link problem: ' + e.type + ' (check the internet connection, then reload)'; });
     peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
-    peer.on('connection', c => { conn = c; c.on('open', () => { localStorage.setItem(KEY + '-phone-paired', '1'); mState.textContent = 'Phone connected.'; enter('phone');
+    peer.on('connection', c => {
+      if (c.metadata && c.metadata.boot) { c.on('data', async m => { if (m && m.t === 'project') { try { const f = await projectFiles(); c.send({ t: 'project', shots: f.shots, scene: f.scene }); mState.textContent = 'Sent this board to the phone...'; } catch (e) { c.send({ t: 'project', error: 1 }); } } }); return; }   // the phone asking for the project, before it opens the board
+      conn = c; c.on('open', () => { localStorage.setItem(KEY + '-phone-paired', '1'); mState.textContent = 'Phone connected.'; enter('phone');
         say('<b>Phone cam connected.</b> Move with the phone, record, then pick the part to keep on the phone and send it here.'); setTimeout(() => { modal.style.display = 'none'; }, 900); });
       c.on('data', onPhone); c.on('close', () => { if (conn === c) { conn = null; if (mode === 'phone') leave(); mState.textContent = 'Phone left. Scan again to reconnect.'; say('Phone disconnected.'); } }); });
   };
@@ -432,7 +440,7 @@ function phoneMode() {
   let pairStream = null, pairT = 0;
   const pairClose = () => { pair.style.display = 'none'; clearInterval(pairT); if (pairStream) pairStream.getTracks().forEach(t => t.stop()); pairStream = null; linkState(); };
   const useCode = code => { code = String(code || '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''); if (code.length < 4) { g('ppMsg').textContent = 'That code looks too short.'; return; }
-    LINK = code; localStorage.setItem(KEY + '-phone-code', code); history.replaceState(null, '', location.pathname + '?phone=' + code);
+    LINK = code; localStorage.setItem(KEY + '-phone-code', code); history.replaceState(null, '', location.pathname + '?phone=' + code + (window.__PROJ ? '&k=' + encodeURIComponent(KEY) : ''));
     g('ppMsg').textContent = 'Connecting...'; if (peerNow) { try { peerNow.destroy(); } catch (e) {} peerNow = null; } conn = null; linkUp();
     const t0 = Date.now(), w = setInterval(() => { if (conn && conn.open) { clearInterval(w); pairClose(); msg('Linked to your computer.'); }
       else if (Date.now() - t0 > 15000) { clearInterval(w); g('ppMsg').textContent = 'Computer not found. Is the board open there with Phone cam clicked, and is it the same code?'; } }, 300); };

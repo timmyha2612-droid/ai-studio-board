@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Linking the board</title>
+<style>body{margin:0;background:#0d0f0e;color:#ecebe6;font:17px/1.5 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px}b{color:#f0a83a}</style></head>
+<body><div id="m">Linking to your computer...</div>
+<script src="vendor/camtake/peerjs.min.js"></script>
+<script>
+// The shared engine's front door for a phone (Tim, 5 Dec 2026). The computer's Phone cam QR points here with ?k=<project key>&phone=<code>.
+// This page asks the computer for the project's two files (shots.js, scene.js) over the same link the phone cam uses, keeps them in
+// this browser, and opens the board. A project never needs its own online copy.
+const q = new URLSearchParams(location.search), k = q.get('k'), code = q.get('phone'), m = document.getElementById('m');
+const go = () => location.replace('index.html' + location.search);
+const have = () => { try { const p = JSON.parse(localStorage.getItem('ais-proj-' + k) || 'null'); return !!(p && p.shots && p.scene); } catch (e) { return false; } };
+if (!k) m.innerHTML = 'Open the board on your computer, click <b>Phone cam</b>, and scan the code it shows.';
+else if (!code || code === 'solo') { if (have()) go(); else m.innerHTML = 'Open the board on your computer, click <b>Phone cam</b>, and scan the code it shows.'; }
+else { let done = false; const peer = new window.peerjs.Peer();
+  const fail = t => { if (done) return; if (have()) { done = true; go(); } else m.innerHTML = t; };
+  peer.on('open', () => { const c = peer.connect('ais-' + k + '-' + code, { reliable: true, metadata: { boot: true } });
+    c.on('open', () => c.send({ t: 'project' }));
+    c.on('data', d => { if (!d || d.t !== 'project') return; if (!d.shots || !d.scene) return fail('The computer could not read this project. Reload the board there and scan again.');
+      done = true; localStorage.setItem('ais-proj-' + k, JSON.stringify({ shots: d.shots, scene: d.scene, at: Date.now() })); try { c.close(); peer.destroy(); } catch (e) {} go(); });
+    c.on('error', () => fail('Could not reach the computer. Keep the board open there with <b>Phone cam</b> showing, then scan again.')); });
+  peer.on('error', e => fail('Link problem: ' + e.type + '. Check the internet on both, then scan again.'));
+  setTimeout(() => fail('Still waiting for the computer. Keep the board open there with <b>Phone cam</b> showing, then scan again.'), 12000); }
+</script></body></html>

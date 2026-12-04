@@ -94,7 +94,16 @@
   addEventListener('resize', apply); apply();
 })();
 </script>
-<script>const _v = Date.now(); document.write(`<script src="shots.js?${_v}"><\/script><script src="flow.js?${_v}"><\/script>`);</script>
+<script>
+// One shared engine (Tim, 5 Dec 2026: the board is universal, never copied per project). A project is two files, shots.js and
+// scene.js. Next to the engine (or overlaid by the project helper) they load as files. On the shared online engine
+// (?k=<project key>) they come from the computer over the phone link (link.html) and are kept in this browser.
+(() => { const _v = Date.now(), k = new URLSearchParams(location.search).get('k');
+  if (!k) { document.write(`<script src="shots.js?${_v}"><\/script><script src="flow.js?${_v}"><\/script>`); return; }
+  let pr = null; try { pr = JSON.parse(localStorage.getItem('ais-proj-' + k) || 'null'); } catch (e) {}
+  if (!pr || !pr.shots || !pr.scene) { location.replace('link.html' + location.search); document.write('<plaintext style="display:none">'); return; }
+  window.__PROJ = pr; document.write(`<script>${pr.shots.replace(/<\/script/gi, '<\\/script')}<\/script><script src="flow.js?${_v}"><\/script>`); })();
+</script>
 <script>
 // Shot durations (Tim, 2 Dec 2026: "on the list if i can adjust the duration of the shot"). Each shot's length can be changed in the
 // shot list; later shots ripple. Lengths are kept in this browser (localStorage "<key>-durations", frames per shot id) and applied
@@ -105,7 +114,7 @@
   // the phone version (Tim, 2 Dec 2026: "if i access the page on my phone we will have the phone version"): a phone opening the board
   // goes to the phone page, with the link code it was given last time (or none). ?desktop keeps the full board.
   { const q = new URLSearchParams(location.search), mobile = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
-    if (mobile && !q.has('phone') && !q.has('desktop')) { location.replace(location.pathname + '?phone=' + (localStorage.getItem(KEY + '-phone-code') || 'solo')); return; } }   // the timing as written in shots.js (the editor's reset check uses this)
+    if (mobile && !q.has('phone') && !q.has('desktop')) { location.replace(location.pathname + '?phone=' + (localStorage.getItem(KEY + '-phone-code') || 'solo') + (window.__PROJ ? '&k=' + encodeURIComponent(KEY) : '')); return; } }   // the timing as written in shots.js (the editor's reset check uses this)
   // applies shot lengths (frames per shot id) to the shots, from the shot file's timing; the phone calls it with the computer's lengths
   window.__applyDurs = D => { const src = window.__SHOTS_SRC_F; let t = src[0][0]; SH.forEach((s, i) => { const L = Math.max(6, Math.min(Math.max(96, src[i][1] - src[i][0]), (D && D[s.id]) || (src[i][1] - src[i][0]))); s.f = [t, t + L]; t += L; }); };
   const SIG = JSON.stringify(window.__SHOTS_SRC_F); if (localStorage.getItem(KEY + '-durations-src') !== SIG) { localStorage.removeItem(KEY + '-durations'); localStorage.setItem(KEY + '-durations-src', SIG); }   // lengths edited for an older shot file do not carry over
@@ -141,7 +150,7 @@ const amb = new THREE.HemisphereLight(0xffffff, 0x222222, 0.4); scene.add(amb);
 const loader = new GLTFLoader();
 window.__THREE = THREE; window.__R = R; window.__cam = cam; window.__scene = scene;
 // The project's sets, characters (legless markers), props and actions live in scene.js: export function build(ctx) -> stage(s, t, f)
-window.__ready = import('./scene.js?' + Date.now()).then(m => m.build({ THREE, G, M, box, ball, person, loader, scene, sun, amb, R, cam }))
+window.__ready = import(window.__PROJ ? URL.createObjectURL(new Blob([window.__PROJ.scene], { type: 'text/javascript' })) : './scene.js?' + Date.now()).then(m => m.build({ THREE, G, M, box, ball, person, loader, scene, sun, amb, R, cam }))
   .then(fn => { window.__S2 = fn; draw(); return true; }).catch(e => { console.error('scene.js', e); return false; });
 // ---------- layout of the cut ----------
 const SH = window.SHOTS, END = SH[SH.length - 1].f[1]; let frame = 0, playing = false;
