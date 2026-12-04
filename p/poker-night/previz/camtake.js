@@ -427,7 +427,7 @@ function phoneMode() {
       : '<div>Optional: link to your computer so takes and camera moves are saved there. Acting works without it.</div><button class="hm-b2" id="phPair">🔗 Connect to computer</button>';
     const pb = g('phPair'); if (pb) pb.onclick = pairOpen; };
   const fullscreen = () => { const d = document.documentElement; try { if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); } catch (e) {} };
-  const home = () => { start.style.display = 'flex'; linkState(); };
+  const home = () => { start.style.display = 'flex'; linkState(); if (window.__phoneOriApply) window.__phoneOriApply(); try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) {} };   // the home screen is always upright
   // Connect to computer (Tim, 2 Dec 2026: "add a button for connecting to pc before film"): scan the computer's QR here in the page
   // (rear camera), or type the short code shown under it. Remembered after the first time.
   const pair = $('div'); pair.id = 'phPairSheet'; pair.innerHTML = `<div class="pp-in"><b style="font-size:20px">Connect to computer</b>
@@ -480,20 +480,23 @@ function phoneMode() {
   g('phLens').oninput = e => { rig.lens = toMm(+e.target.value); };
   // landscape option: Android can lock the screen from the page (in full screen); iPhone can't, so it tells you to turn the phone
   // (with Rotation Lock off). The choice is remembered. When the phone turns, the gyro re-centres so the camera does not jump.
-  const ORI = KEY + '-phone-ori', wantLand = () => localStorage.getItem(ORI) === 'land', isLand = () => matchMedia('(orientation: landscape)').matches;
+  // Sideways lasts for this visit only (Tim, 4 Dec 2026: "when i open phone version it automatically on horizontal"): it used to be
+  // remembered, so one tap turned every later visit sideways, the home screen included. Now the page always opens upright, and
+  // only the camera screen turns.
+  const ORI = KEY + '-phone-ori'; localStorage.removeItem(ORI); let land = false; const wantLand = () => land, camOn = () => start.style.display === 'none' && !window.__actOpen, isLand = () => matchMedia('(orientation: landscape)').matches;
   const setCwL = () => { const c = document.querySelector('#stage canvas'); document.body.style.setProperty('--cwL', (c && c.offsetWidth ? c.offsetWidth : innerHeight * 0.5625) + 'px'); };
   const lockOri = async () => { try { fullscreen(); if (screen.orientation && screen.orientation.lock) { await screen.orientation.lock(wantLand() ? 'landscape' : 'portrait'); return true; } } catch (e) {} return false; };
   const oriLabel = () => { g('phOri').textContent = wantLand() ? '▯ Upright' : '▭ Sideways'; g('phOri').title = wantLand() ? 'Back to upright' : 'Hold the phone sideways'; };
   // the page turns itself when Sideways is on but the screen did not rotate; the gyro and the thumbs are turned to match
-  const oriApply = () => { const phys = isLand(), rot = wantLand() && !phys, was = !!window.__rot; window.__rot = rot;
+  const oriApply = () => { const phys = isLand(), rot = wantLand() && !phys && camOn(), was = !!window.__rot; window.__rot = rot;
     document.documentElement.classList.toggle('rot', rot); document.body.classList.toggle('land', phys || rot);
     requestAnimationFrame(() => { setCwL(); dispatchEvent(new Event('resize')); }); if (was !== rot && dev) devRef = null; };
-  g('phOri').onclick = async () => { localStorage.setItem(ORI, wantLand() ? 'port' : 'land'); oriLabel(); oriApply();
+  g('phOri').onclick = async () => { land = !land; oriLabel(); oriApply();
     await lockOri(); oriApply(); msg(wantLand() ? 'Sideways: turn the phone so the top is on your left. Left thumb moves, right thumb height and turn.' : 'Upright.'); };
   oriLabel(); oriApply();
   matchMedia('(orientation: landscape)').addEventListener('change', () => { setTimeout(() => { oriApply(); if (dev) devRef = null; }, 350); });
   addEventListener('resize', setCwL); setCwL();
-  window.__phoneOriLock = lockOri;
+  window.__phoneOriLock = lockOri; window.__phoneOriApply = oriApply;
 
   // half-screen floating sticks: touch anywhere on a half, the stick appears under your thumb
   const sheetOpen = () => review.open || setBox.style.display === 'block' || trBox.style.display === 'block';
@@ -556,10 +559,10 @@ function phoneMode() {
   if (window.__cloud) window.__cloud.onChange(cloudLine); else addEventListener('cloud-ready', () => window.__cloud.onChange(cloudLine));
   g('phAct').onclick = () => { fullscreen(); start.style.display = 'none'; window.__actFromHome = true; window.__act && window.__act.open(); };
   window.__phoneHome = home;
-  g('phGo').onclick = async () => { fullscreen(); if (localStorage.getItem(KEY + '-phone-ori') === 'land' && window.__phoneOriLock) window.__phoneOriLock();
+  g('phGo').onclick = async () => { fullscreen();
     try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const p = await DeviceOrientationEvent.requestPermission(); if (p !== 'granted') throw new Error('denied'); } }
     catch (e) { g('phWhy').textContent = 'Motion access was refused: you can still aim with the right stick. Allow motion in Safari settings and reload to use the gyro.'; }
-    start.style.display = 'none'; msg('Tilt the phone to aim · left thumb moves · right thumb: height and turn');
+    start.style.display = 'none'; oriApply(); msg('Tilt the phone to aim · left thumb moves · right thumb: height and turn');
     setTimeout(() => { if (!gyro) msg('No gyro on this device: turn with the right stick.'); }, 1500); };
   useStart(ids[0], null); if (LINK) linkUp(); else { g('phLink').textContent = 'not linked'; linkState(); }
 
