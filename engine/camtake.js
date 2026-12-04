@@ -222,9 +222,15 @@ function desktopMode() {
   const setBox = $('div', 'display:none;width:100%;background:#1b1b1d;border:1px solid #3a3a3f;border-radius:8px;padding:10px;color:#e8e6e3'); bar.after(setBox);
   wireSettings(setBox, SET_ROWS.filter(r => !['turn', 'stick'].includes(r[0])));
   const trSel = bar.querySelector('#ctTrack'); let picking = false;
-  const fillTrack = () => { const list = trackables().map(o => o.name); trSel.innerHTML = `<option value="">Track: off</option>${list.map(n => `<option${track.on && track.name === n ? ' selected' : ''}>${n}</option>`).join('')}` +
-      `${track.on && !list.includes(track.name) ? `<option selected>${track.name}</option>` : ''}<option value="__pick">Pick on the frame...</option>`; };
+  const fillTrack = () => { const list = trackables().map(o => o.name); trSel.innerHTML = `<option value="">Tracking: off</option>${list.map(n => `<option value="${n}"${track.on && track.name === n ? ' selected' : ''}>Tracking: ${n}</option>`).join('')}` +
+      `${track.on && !list.includes(track.name) ? `<option selected value="${track.name}">Tracking: ${track.name}</option>` : ''}<option value="__pick">Tracking: pick on the frame...</option>`; };
   trSel.onfocus = trSel.onmousedown = fillTrack;
+  // the menu used to stay an empty box until it was clicked (Tim, 5 Dec 2026: "where the tracking feature"): fill it as soon as the
+  // scene is there, and again each time fly cam opens
+  (window.__ready || Promise.resolve()).then(() => { try { fillTrack(); } catch (e) {} });
+  // the controller's Triangle steps through the list: off, then each named thing in the shot
+  const cycleTrack = () => { fillTrack(); const vals = [...trSel.options].map(o => o.value).filter(v => v !== '__pick'); const i = vals.indexOf(trSel.value);
+    trSel.value = vals[(i + 1) % vals.length]; trSel.onchange(); fillTrack(); say(trSel.value ? `Tracking <b>${trSel.value}</b>.` : 'Tracking off.'); };
   trSel.onchange = () => { const v = trSel.value; if (v === '__pick') { picking = true; say('<b>Click what to track</b> on the frame.'); return; }
     if (!v) { setTrack(null); return; } if (track.on && track.name === v) return; setTrack(trackables().find(o => o.name === v), null, v); };
   const revBox = $('div'); setBox.after(revBox);
@@ -243,9 +249,9 @@ function desktopMode() {
   const activeId = () => (window.__th ? window.__th.active : window.__shotAt(0).id);
   let mode = null, lastSaved = null;   // mode: 'fly' | 'phone'
   const say = t => { help.innerHTML = t; };
-  const FLY_HELP = '<b>Fly cam</b> · W A S D move · arrows pan / tilt (or drag) · Q / E down, up · scroll: lens · Shift fast, Alt slow · R start / stop · Esc leave<br><b>Controller</b> · left stick move · right stick pan / tilt · L2 / R2 down, up · L1 / R1 lens · ✕ start / stop · ○ leave';
+  const FLY_HELP = '<b>Fly cam</b> · W A S D move · arrows pan / tilt (or drag) · Q / E down, up · scroll: lens · Shift fast, Alt slow · R start / stop · Esc leave<br><b>Controller</b> · left stick move · right stick pan / tilt · L2 / R2 down, up · L1 / R1 lens · ✕ start / stop · △ tracking · ○ leave';
   const enter = m => { window.__stopPlay(); mode = m; bar.classList.add('show'); flyB.classList.toggle('on', m === 'fly'); phB.classList.toggle('on', m === 'phone');
-    if (m === 'fly') { setShot(activeId()); live.id = rig.id; clock.t0 = performance.now(); say(FLY_HELP); }
+    if (m === 'fly') { setShot(activeId()); live.id = rig.id; clock.t0 = performance.now(); say(FLY_HELP); try { fillTrack(); } catch (e) {} }
     recB.style.display = m === 'fly' ? '' : 'none'; };
   const leave = () => { mode = null; live.id = null; clock.rec = null; recB.textContent = 'Record (R)'; if (review.open) review.close(); bar.classList.toggle('show', !!lastSaved);
     flyB.classList.remove('on'); phB.classList.remove('on'); overlay(0, ''); if (window.__th) window.__thSync(SH.find(s => s.id === (lastSaved || activeId())).f[0]); };
@@ -281,7 +287,7 @@ function desktopMode() {
   canvas.addEventListener('wheel', e => { if (mode !== 'fly' || review.open) return; e.preventDefault(); rig.lens = Math.max(10, Math.min(300, rig.lens * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
 
   // Game controller (Tim, 5 Dec 2026: "support ps5 controller"), standard layout: left stick moves, right stick pans and tilts,
-  // L2 / R2 go down and up, L1 / R1 widen and tighten the lens, Cross starts and stops a take, Circle leaves. Sticks are analogue:
+  // L2 / R2 go down and up, L1 / R1 widen and tighten the lens, Cross starts and stops a take, Triangle steps through the tracking list, Circle leaves. Sticks are analogue:
   // a small push is a slow move. The browser only sees a controller after one of its buttons is pressed.
   const padWas = {}; let padSeen = false;
   const pad = dt => { const z = { x: 0, y: 0, z: 0, pan: 0, tilt: 0 };
@@ -291,7 +297,7 @@ function desktopMode() {
     const hit = i => { const on = b(i) > 0.5, was = padWas[i]; padWas[i] = on; return on && !was; };
     z.x = dz(g.axes[0]); z.z = -dz(g.axes[1]); z.y = b(7) - b(6); z.pan = -dz(g.axes[2]); z.tilt = -dz(g.axes[3]);
     const zoom = b(5) - b(4); if (zoom) rig.lens = Math.max(10, Math.min(300, rig.lens * Math.exp(zoom * dt * 0.9)));
-    if (hit(0)) toggleRec(); if (hit(1) && !clock.rec && !review.open) setTimeout(leave, 0);
+    if (hit(0)) toggleRec(); if (hit(1) && !clock.rec && !review.open) setTimeout(leave, 0); if (hit(3)) cycleTrack();
     return z; };
   addEventListener('gamepadconnected', () => { if (mode === 'fly') say(FLY_HELP + ' · <b>Controller connected</b>'); });
   let last = performance.now();
