@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Post cam</title>
+<!-- Post cam (Tim, 3 Dec 2026): film a camera move over a FINISHED clip with the phone. The clip plays in the frame; tilting
+     the phone gives the handheld drift, a tap aims, holding zooms in on that point (creep, then crash), letting go pulls back
+     out, a double tap crashes in and stays. Record plays the clip from the start and keeps the moves; Save exports them as
+     keys for scripts/post/camcorder.py, which renders them onto the full-quality clip with the focus hunt.
+     The clip is opened from the phone and never uploaded: nothing of it is stored on this public site. -->
+<style>
+  html, body { margin:0; height:100%; background:#000; color:#fff; font:15px system-ui, sans-serif; overflow:hidden;
+    touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  #stage { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  canvas { width:min(100vw, calc(100dvh * 0.5625)); aspect-ratio:9/16; background:#111; display:block; }
+  .bar { position:fixed; left:0; right:0; display:flex; gap:8px; align-items:center; padding:10px; z-index:5; }
+  .top { top:0; padding-top:max(10px, env(safe-area-inset-top)); background:linear-gradient(#000a,#0000); }
+  .bot { bottom:0; padding-bottom:max(14px, env(safe-area-inset-bottom)); justify-content:center; background:linear-gradient(#0000,#000b); }
+  button, label.btn { font:600 15px system-ui; color:#fff; background:#000a; border:1px solid #fff4; border-radius:12px;
+    padding:0 14px; min-height:44px; min-width:44px; display:inline-flex; align-items:center; justify-content:center; }
+  #rec { width:72px; height:72px; border-radius:50%; background:#d84b3c; border:4px solid #fff; padding:0; }
+  #rec.on { border-radius:16px; }
+  #msg { position:fixed; left:0; right:0; bottom:calc(100px + env(safe-area-inset-bottom)); text-align:center; font-size:13px;
+    opacity:.9; z-index:5; pointer-events:none; text-shadow:0 1px 3px #000; padding:0 16px; }
+  #zoomv { margin-left:auto; font:600 14px ui-monospace, monospace; opacity:.85; }
+  #aim { position:fixed; width:46px; height:46px; margin:-23px 0 0 -23px; border:2px solid #fffc; border-radius:50%;
+    pointer-events:none; z-index:4; display:none; }
+  #start { position:fixed; inset:0; z-index:20; background:#000; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:14px; padding:24px; text-align:center; }
+  #start .t { font:700 26px system-ui; } #start p { color:#a9a7a4; max-width:420px; line-height:1.45; margin:0; }
+  #start label.btn { background:#ff3b30; border:0; height:56px; padding:0 22px; font-size:17px; }
+  #clips button { width:100%; justify-content:flex-start; text-align:left; min-height:56px; background:#1c1c1f; border:0; flex-direction:column; align-items:flex-start; padding:8px 14px; }
+  #clips small { color:#a9a7a4; font-weight:400; font-size:12px; } #clips .h { color:#a9a7a4; font:700 12px system-ui; text-transform:uppercase; letter-spacing:.04em; margin-top:6px; }
+  input[type=file] { display:none; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv" width="1080" height="1920"></canvas></div>
+<div id="aim"></div>
+<div class="bar top"><button id="back" aria-label="Open another clip">⌂</button><button id="centre">Re-centre</button>
+  <button id="gyroB">Gyro on</button><span id="zoomv">1.00x</span></div>
+<div class="bar bot"><button id="play">▶︎ Play</button><button id="rec" aria-label="Record"></button><button id="save" disabled>Save</button></div>
+<div id="msg"></div>
+<div id="start"><div class="t">Post cam</div>
+  <p id="intro">Film a handheld camera over a finished clip. Open a 9:16 clip from this phone. It stays on the phone.</p>
+  <div id="clips" style="display:none;width:min(100%,420px);flex-direction:column;gap:8px;text-align:left"></div>
+  <label class="btn">Open a clip from this phone<input id="file" type="file" accept="video/*"></label>
+  <button id="closeApp" style="display:none">Back to the board</button>
+  <p style="font-size:13px">Tilt the phone: the camera drifts like a hand. Tap: aim there. Hold: zoom in on that point (it creeps,
+    then crashes). Let go: pull back out. Double tap: crash in and stay; double tap again to come back out.</p></div>
+<script>
+const $ = id => document.getElementById(id), cv = $('cv'), cx2 = cv.getContext('2d'), msg = t => { $('msg').textContent = t; };
+const EMBED = new URLSearchParams(location.search).has('embed'), CL = () => (EMBED && parent.__cloud) || null;
+let clipTake = null;   // the cloud take this clip came from (its shot and id go with the saved moves)
+const vid = document.createElement('video'); vid.playsInline = true; vid.preload = 'auto'; vid.muted = false;
+let name = 'clip', W = 1080, H = 1920, ready = false;
+// camera state in clip pixels: aim point (where the zoom goes), current centre, zoom (1 = clip width fills the frame)
+let ax = 0, ay = 0, px = 0, py = 0, z = 1.12, zt = 1.12, hold = null, crash = false, lastTap = 0;
+let g0 = null, gx = 0, gy = 0, gyroOn = true, rec = null, lastKeys = null, zPrev = 1.12, blur = 0;
+const MINZ = 1.12, MAXZ = 3.2,   // MINZ leaves a little picture around the frame so the hand can move without leaving the clip
+      K = 0.9;   // K: clip widths per radian of phone turn (a real lens: the same turn moves more when zoomed)
+
+function openSrc(src, nm) { name = nm; vid.src = src; vid.load(); vid.onloadedmetadata = () => { W = vid.videoWidth; H = vid.videoHeight;
+    ax = px = W / 2; ay = py = H / 2; ready = true; $('start').style.display = 'none'; vid.currentTime = 0.01;
+    if (Math.abs(W / H - 0.5625) > 0.02) msg('This clip is not 9:16: the frame fits its width.'); else msg('Tap to aim, hold to zoom. Record plays it from the start.'); };
+  askGyro(); }
+$('file').onchange = e => { const f = e.target.files[0]; if (!f) return; clipTake = null; openSrc(URL.createObjectURL(f), f.name.replace(/\.[^.]+$/, '')); };
+// inside the app: the project's clips from the cloud, newest first, by shot
+async function cloudClips() { const c = CL(), box = $('clips'); if (!c) return; $('closeApp').style.display = ''; box.style.display = 'flex';
+  if (!c.state().user) { box.innerHTML = '<small>Sign in to the Cloud on the board home to pick clips from it. You can still open one from this phone.</small>'; return; }
+  box.innerHTML = '<small>Loading clips...</small>';
+  try { const rows = (await c.list({ kinds: ['finish', 'generation', 'other', 'reference', 'act'] })).filter(r => /^video/.test(r.mime || ''));
+    if (!rows.length) { box.innerHTML = '<small>No clips in the cloud yet for this project.</small>'; return; }
+    const by = {}; rows.forEach(r => { const k = r.shots ? 'Shot ' + r.shots.shot_key : 'Project'; (by[k] = by[k] || []).push(r); });
+    box.innerHTML = Object.entries(by).map(([k, rs]) => `<div class="h">${k}</div>` + rs.map(r => `<button data-id="${r.id}"><b>${c.KINDS[r.kind]}${r.title ? ' · ' + r.title.replace(/</g, '&lt;') : ''}</b><small>${new Date(r.created_at).toLocaleString()}${r.duration_s ? ' · ' + (+r.duration_s).toFixed(1) + ' s' : ''}</small></button>`).join('')).join('');
+    box.querySelectorAll('button').forEach(b => b.onclick = async () => { const r = rows.find(x => x.id === b.dataset.id); b.querySelector('small').textContent = 'Opening...';
+      try { const u = await c.link(r.storage_path, 6 * 3600); clipTake = r; openSrc(u, (r.title || r.kind) + '_' + r.id.slice(0, 8)); } catch (e) { b.querySelector('small').textContent = 'Could not open: ' + e.message; } });
+  } catch (e) { box.innerHTML = '<small>Could not load the cloud: ' + e.message + '</small>'; } }
+$('closeApp').onclick = () => parent.postMessage('postcam-close', '*');
+if (EMBED) { $('intro').textContent = 'Film a handheld camera over a finished clip: pick one from the cloud, or open one from this phone.'; cloudClips(); }
+async function askGyro() { try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) {} }
+addEventListener('deviceorientation', e => { if (e.beta == null) return; const o = { b: e.beta, g: e.gamma };
+  if (!g0) g0 = o; const d = Math.PI / 180; gx = Math.tan((o.g - g0.g) * d); gy = Math.tan((o.b - g0.b) * d); });
+$('centre').onclick = () => { g0 = null; ax = W / 2; ay = H / 2; msg('Re-centred.'); };
+$('gyroB').onclick = () => { gyroOn = !gyroOn; $('gyroB').textContent = gyroOn ? 'Gyro on' : 'Gyro off'; g0 = null; };
+$('back').onclick = () => { stopRec(true); vid.pause(); $('start').style.display = 'flex'; if (EMBED) cloudClips(); };
+
+// screen point -> clip point, through the current view
+const toClip = (sx, sy) => { const r = cv.getBoundingClientRect(), s = (r.width / W) * z;
+  return [px + (sx - (r.left + r.width / 2)) / s, py + (sy - (r.top + r.height / 2)) / s]; };
+const showAim = (sx, sy) => { const a = $('aim'); a.style.left = sx + 'px'; a.style.top = sy + 'px'; a.style.display = 'block';
+  clearTimeout(showAim.t); showAim.t = setTimeout(() => a.style.display = 'none', 700); };
+cv.addEventListener('pointerdown', e => { if (!ready) return; const now = performance.now(); [ax, ay] = toClip(e.clientX, e.clientY);
+  showAim(e.clientX, e.clientY);
+  if (now - lastTap < 300) { crash = !crash; zt = crash ? Math.min(MAXZ, Math.max(z, 1.1) * 1.65) : MINZ; hold = null; lastTap = 0; return; }
+  lastTap = now; hold = { t0: now }; zt = z; });
+const up = () => { if (hold && performance.now() - hold.t0 > 200 && !crash) zt = MINZ; hold = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+
+$('play').onclick = () => { if (!ready) return; if (vid.paused) { vid.play(); $('play').textContent = '❚❚ Pause'; } else { vid.pause(); $('play').textContent = '▶︎ Play'; } };
+vid.onended = () => { $('play').textContent = '▶︎ Play'; if (rec) stopRec(); };
+$('rec').onclick = () => { if (!ready) return; if (rec) return stopRec(); g0 = null; ax = px = W / 2; ay = py = H / 2; z = zt = MINZ; crash = false;
+  rec = { keys: [], t: -1 }; vid.currentTime = 0; vid.play(); $('play').textContent = '❚❚ Pause'; $('rec').classList.add('on'); msg('Recording...'); };
+function stopRec(silent) { if (!rec) return; const r = rec; rec = null; $('rec').classList.remove('on'); vid.pause(); $('play').textContent = '▶︎ Play';
+  if (r.keys.length < 12) { if (!silent) msg('Too short, nothing kept.'); return; }
+  lastKeys = build(r.keys); $('save').disabled = false; if (!silent) msg(`Kept ${r.keys.length} frames. Save sends the moves to the computer.`); }
+// focus windows: where the zoom moves faster than 25% a second, padded a little; the renderer softens and hunts there
+function build(k) { const focus = []; let on = null;
+  for (let i = 1; i < k.length; i++) { const dt = k[i][0] - k[i - 1][0] || 1 / 24, sp = Math.abs(Math.log(k[i][1] / k[i - 1][1])) / dt;
+    if (sp > 0.25 && on == null) on = k[i - 1][0]; if (sp <= 0.12 && on != null) { if (k[i][0] - on > 0.08) focus.push([+on.toFixed(3), +k[i][0].toFixed(3)]); on = null; } }
+  if (on != null) focus.push([+on.toFixed(3), +k.at(-1)[0].toFixed(3)]);
+  return { clip: name, size: [W, H], source: 'postcam (phone)', keys: k.map(r => r.map(v => +v.toFixed(4))), focus, shake: [[0, 0.06]] }; }
+$('save').onclick = async () => { if (!lastKeys) return; const c = CL();
+  if (c && c.state().user) { const shot = clipTake && clipTake.shots ? clipTake.shots.shot_key : null;
+    await c.saveJson({ kind: 'postcam', shot, data: { ...lastKeys, clip_take: clipTake && clipTake.id }, title: 'on ' + name, parent: clipTake ? clipTake.id : null,
+      dur: lastKeys.keys.length ? lastKeys.keys.at(-1)[0] : null, meta: { zooms: lastKeys.focus.length } });
+    msg('Saved to the cloud. Claude can render it from there.'); $('save').disabled = true; return; }
+  const txt = JSON.stringify(lastKeys), fn = name + '_postcam_keys.json';
+  const file = new File([txt], fn, { type: 'application/json' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: fn }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = fn; a.click(); msg('Saved ' + fn); };
+
+let last = performance.now();
+function tick(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (ready) {
+    // hold: a creep (about 15% a second) that surges into a crash (about 80% a second) the longer you hold, like the reel
+    if (hold && !crash && now - hold.t0 > 200) { const held = (now - hold.t0 - 200) / 1000, rate = 0.15 + Math.min(0.65, held * held * 0.45); zt = Math.min(MAXZ, zt * Math.exp(rate * dt)); }
+    // zoom follows its target like a hand on a zoom rocker: fast moves overshoot a touch, then settle
+    const k = crash || zt === MINZ ? 10 : 7; z += (zt - z) * Math.min(1, dt * k);
+    // aim drifts to the tap point; the gyro adds the hand's turn (a fixed angle moves the view more when zoomed)
+    const gox = gyroOn ? gx * K * W : 0, goy = gyroOn ? gy * K * W : 0;
+    px += (ax + gox - px) * Math.min(1, dt * 6); py += (ay + goy - py) * Math.min(1, dt * 6);
+    const hw = W / (2 * z), hh = (W / 0.5625) / (2 * z); px = Math.min(Math.max(px, hw), W - hw); py = Math.min(Math.max(py, Math.min(hh, H / 2)), H - Math.min(hh, H / 2));
+    const sp = Math.abs(Math.log(z / zPrev)) / Math.max(dt, 1e-3); zPrev = z; blur += (Math.min(6, sp * 9) - blur) * Math.min(1, dt * 8);
+    cv.style.filter = blur > 0.3 ? `blur(${blur.toFixed(1)}px)` : 'none';
+    const s = (cv.width / W) * z; cx2.setTransform(1, 0, 0, 1, 0, 0); cx2.fillStyle = '#000'; cx2.fillRect(0, 0, cv.width, cv.height);
+    cx2.setTransform(s, 0, 0, s, cv.width / 2 - px * s, cv.height / 2 - py * s); if (vid.readyState >= 2) cx2.drawImage(vid, 0, 0, W, H);
+    $('zoomv').textContent = z.toFixed(2) + 'x';
+    if (rec && !vid.paused && vid.currentTime - rec.t >= 1 / 30) { rec.t = vid.currentTime; rec.keys.push([vid.currentTime, z, px / W, py / H]); }
+  }
+  requestAnimationFrame(tick); }
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

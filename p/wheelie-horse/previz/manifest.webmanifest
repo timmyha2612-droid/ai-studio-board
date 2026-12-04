@@ -1,0 +1,10 @@
+{
+  "name": "Previz board",
+  "short_name": "Board",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000"
+}
